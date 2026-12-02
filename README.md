@@ -1,8 +1,10 @@
 # Zenkit Integration for Home Assistant
 
+<!-- ha-marketplace:exclude-start -->
 [![Marketplace](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg?logo=homeassistant&logoColor=white)](https://github.com/hacs/default)
 [![GitHub Release](https://img.shields.io/github/v/release/despokd/homeassistant-zenkit)](https://github.com/despokd/homeassistant-zenkit/releases)
 [![CI (tests, black, hassfest, HACS)](https://img.shields.io/github/actions/workflow/status/despokd/homeassistant-zenkit/CI.yaml?branch=main&label=CI)](https://github.com/despokd/homeassistant-zenkit/actions/workflows/CI.yaml)
+<!-- ha-marketplace:exclude-end -->
 
 Bring your [Zenkit](https://zenkit.com) lists into Home Assistant as to-do lists, calendars and sensors.
 
@@ -26,6 +28,7 @@ Bring your [Zenkit](https://zenkit.com) lists into Home Assistant as to-do lists
 - **Assist shopping list**: "add milk to my shopping list" goes to a Zenkit list of your choice
 - English and German translations
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Marketplace (recommended)
@@ -46,6 +49,7 @@ Don't download the `main` branch directly, it can be in development.
 
 </details>
 
+<!-- ha-marketplace:exclude-end -->
 ## Setup
 
 1. Create an API key in Zenkit under **Your Account → Integrations → API Key**.
