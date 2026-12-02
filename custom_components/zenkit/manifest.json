@@ -4,6 +4,9 @@
   "after_dependencies": [
     "conversation"
   ],
+  "categories": [
+    "productivity_information.calendars_todos"
+  ],
   "codeowners": [
     "@despokd"
   ],
