@@ -9,7 +9,10 @@ from homeassistant.helpers.device_registry import DeviceEntryType
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.zenkit.const import CONF_LIST_TYPES, DOMAIN
-from custom_components.zenkit.coordinator import ZenkitDataUpdateCoordinator
+from custom_components.zenkit.coordinator import (
+    ZenkitDataUpdateCoordinator,
+    device_info_dict,
+)
 from custom_components.zenkit.exceptions import UpdateFailedException
 
 LISTS = [{"shortId": "a", "name": "A"}, {"shortId": "b", "name": "B"}]
@@ -136,7 +139,7 @@ async def test_failing_notifications_do_not_fail_update(coordinator):
 
 
 def test_device_info_is_the_account(coordinator):
-    info = coordinator.device_info
+    info = device_info_dict(coordinator.device_info)
 
     assert info["identifiers"] == {(DOMAIN, "entry_account_906842")}
     assert info["name"] == "User Name"
@@ -149,15 +152,15 @@ def test_device_models_are_translated(coordinator):
     project = {"uuid": "u", "shortId": "a", "name": "A", "resourceType": "project"}
     unknown = {"uuid": "u", "shortId": "a", "name": "A", "resourceType": "other"}
 
-    assert coordinator.device_info["model"] == "Konto"
-    assert coordinator.list_device_info(project)["model"] == "Projekt"
-    assert coordinator.list_device_info(unknown)["model"] == "Liste"
+    assert device_info_dict(coordinator.device_info)["model"] == "Konto"
+    assert device_info_dict(coordinator.list_device_info(project))["model"] == "Projekt"
+    assert device_info_dict(coordinator.list_device_info(unknown))["model"] == "Liste"
 
 
 def test_organization_device_info(coordinator):
     coordinator.account_device_id = "account-device"
     coordinator.organization = {"name": "Org"}
-    info = coordinator.organization_device_info
+    info = device_info_dict(coordinator.organization_device_info)
 
     assert info["identifiers"] == {(DOMAIN, "entry_organization_560986")}
     assert info["name"] == "Org"
@@ -166,7 +169,7 @@ def test_organization_device_info(coordinator):
 
 
 def test_unknown_organization_has_translated_name(coordinator):
-    info = coordinator.organization_device_info
+    info = device_info_dict(coordinator.organization_device_info)
 
     assert info["name"] is None
     assert info["translation_key"] == "organization"
@@ -180,7 +183,9 @@ def test_no_organization_device_without_organization(coordinator):
 
 def test_list_device_info(coordinator):
     coordinator.account_device_id = "account-device"
-    info = coordinator.list_device_info({"uuid": "u", "shortId": "a", "name": "A"})
+    info = device_info_dict(
+        coordinator.list_device_info({"uuid": "u", "shortId": "a", "name": "A"})
+    )
 
     assert info["identifiers"] == {(DOMAIN, "entry_list_u")}
     assert info["name"] == "A"
@@ -208,7 +213,7 @@ def test_device_identifiers_scoped_to_entry(hass, coordinator):
 def test_device_info_falls_back_to_username(coordinator):
     coordinator.user = {"id": 1, "username": "user", "displayname": ""}
 
-    assert coordinator.device_info["name"] == "user"
+    assert device_info_dict(coordinator.device_info)["name"] == "user"
 
 
 def test_no_device_info_without_user(hass):
@@ -267,7 +272,9 @@ def test_lists_before_fetch(hass):
 
 
 def test_no_link_before_account_device_is_registered(coordinator):
-    info = coordinator.list_device_info({"uuid": "u", "shortId": "a", "name": "A"})
+    info = device_info_dict(
+        coordinator.list_device_info({"uuid": "u", "shortId": "a", "name": "A"})
+    )
 
     assert "via_device_id" not in info
 

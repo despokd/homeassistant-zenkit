@@ -21,7 +21,11 @@ from .const import DOMAIN
 from .api import Zenkit
 from .assist import async_setup_shopping_list
 from .exceptions import CannotConnectException, CannotLoginException
-from .coordinator import ZenkitConfigEntry, ZenkitDataUpdateCoordinator
+from .coordinator import (
+    ZenkitConfigEntry,
+    ZenkitDataUpdateCoordinator,
+    device_info_dict,
+)
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -117,11 +121,13 @@ def _register_devices(
     registry = dr.async_get(hass)
     _migrate_account_device(registry, entry, coordinator)
     account = registry.async_get_or_create(
-        config_entry_id=entry.entry_id, **coordinator.device_info
+        config_entry_id=entry.entry_id, **device_info_dict(coordinator.device_info)
     )
     coordinator.account_device_id = account.id
     if (organization := coordinator.organization_device_info) is not None:
-        registry.async_get_or_create(config_entry_id=entry.entry_id, **organization)
+        registry.async_get_or_create(
+            config_entry_id=entry.entry_id, **device_info_dict(organization)
+        )
 
 
 def _migrate_account_device(
@@ -174,7 +180,7 @@ def _update_list_devices(
                 device.id, remove_config_entry_id=entry.entry_id
             )
     for zenkit_list in coordinator.lists:
-        info = coordinator.list_device_info(zenkit_list)
+        info = device_info_dict(coordinator.list_device_info(zenkit_list))
         (identifier,) = info["identifiers"]
         device = registry.async_get_device_by_identifier(identifier, entry.entry_id)
         if device is not None and (
