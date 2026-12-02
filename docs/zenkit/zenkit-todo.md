@@ -69,6 +69,10 @@ Text and date fields, verified against a `taskList` (2026-10-25):
 
 `POST /lists/{shortId}/entries/filter/list` returns at most `limit` entries (the integration uses 100) plus `countData.filteredTotal`; page with `skip`. An empty list returns `listEntries: null`.
 
+Every entry has top-level `created_at`, `updated_at` and `deprecated_at` (ISO 8601 in UTC with milliseconds, e.g. `"2026-11-27T17:19:09.477Z"`), `created_by` / `updated_by` (user ids) and `created_by_displayname` / `updated_by_displayname`. Any change to the entry sets `updated_at`, checklist edits included (observed 2026-12-02).
+
+The body is validated strictly: unknown properties are rejected with `400` (`C21`, `Property '…' is not allowed`). There is no sort option (`orderBy`, `sortBy`, `sort`, `order`, `sortDirection` and `sortElementId` were all rejected, at the top level and inside `filter`, 2026-12-02), entries always come in [entry order](#entry-order).
+
 Observed 2026-10-25 on a list with 1383 entries (14 pages): 42 pages fetched back to back all returned 200 in 0.12–0.25 s, with no rate-limit or `Retry-After` headers. A page occasionally fails with a body that isn't JSON (seen once in HA, not reproducible), so error bodies must not be parsed as JSON. The rate limits themselves are undocumented in a readable form (#6).
 
 ### Filtering entries
@@ -88,6 +92,31 @@ The integration leaves out completed entries with:
 
 This keeps entries with an empty status. Checked on 16 lists (2,102 entries, 360 open, 34 with an empty status): the filtered entries matched the integration's own completion check on every list. A shopping list went from 1,407 entries (15 pages) to 7 (1 page). `contains` without `negated` and the done option returned the 1,400 completed ones; `modus: isEmpty` on the status element returned 0, even with entries without a status.
 
+#### Date filters
+
+Created_at (category 8), Updated_at (9) and Date (4) have the filter keys `dateType` (a number), `dateFrom` and `dateTo`. Every list has its own Created_at and Last Updated elements, so the term uses that element's `id`. Observed 2026-12-02 on a shopping list (1,473 completed entries, all updated before 2026-11-28), with `modus: "greaterOrEqual"` on Last Updated, ANDed with the done filter above (not negated):
+
+| `dateType` | Meaning (derived from the counts) | Uses `dateFrom` |
+| --- | --- | --- |
+| `0`, `15`, `16` | no restriction | no |
+| `1` | this year | no |
+| `10` | from `dateFrom` (absolute ISO date) | yes; matches nothing without it |
+| `11` | last 7 days | no |
+| `12` | last 30 days (or since the start of the previous month; both gave the same count) | no |
+| `13` | last year | no |
+| `2`–`9`, `14`, `20` | unknown, matched nothing on that list | no |
+
+Counts were checked against all completed entries fetched without the date term. Completed entries changed since a point in time:
+
+```json
+{"AND": {"TERMS": [
+  {"elementId": <stage id>, "modus": "contains", "filterCategories": [<done option id>]},
+  {"elementId": <Last Updated id>, "modus": "greaterOrEqual", "dateType": 10, "dateFrom": "2026-11-25T00:00:00.000Z"}
+]}}
+```
+
+`inRange`, `lessOrEqual` and `dateTo` were not tried.
+
 ## Entry order
 
 Every entry has a top-level `sortOrder`, also on lists without a Subitems element. It is unrelated to the Subitems `<uuid>_sortOrder` ([Sub-items](#sub-items-dependencies-and-checklists)).
@@ -95,7 +124,7 @@ Every entry has a top-level `sortOrder`, also on lists without a Subitems elemen
 Observed 2026-11-12 on three `taskList`s (1418, 135 and 20 entries):
 
 - A decimal number, returned as a string by `entries/filter/list` (`"-7633.0040410005695"`) and as a number by create and reorder. Never `null`, unique per list.
-- `entries/filter/list` returns entries sorted ascending by it.
+- `entries/filter/list` returns entries sorted ascending by it; the request can't sort by anything else ([Reading entries](#reading-entries)).
 - A new entry gets a value below the lowest one (top of the list; seen −2 to −4), matching the account setting `defaultSortOrderForNewEntries: lowest` ([Current user](zenkit-account.md#current-user)).
 
 Reorder with `PUT /api/v1/lists/{listAllId}/entries/{listEntryAllId}/reorder` (in the docs as "Reorder an entry"), body `{"beforeAnchorId": <id>}`, tested with throwaway entries in a `taskList`:
