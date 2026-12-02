@@ -43,6 +43,16 @@ The [Checklist type](https://base.zenkit.com/docs/api/type/checklist) is `{uuid,
 - [ActivityType](https://base.zenkit.com/docs/api/type/activitytype): `0` comment, `1` created, `2` updated, `3` deprecated, `4` imported, `5` copied, `6` restored, `7` bulk operation in list, `8` deleted.
 - Activities can be searched per user, workspace, list and entry (`GET .../activities?limit&skip&filter`). `POST /lists/{listAllId}/activities/sync` returns list activities after a watermark.
 
+Observed 2026-12-02 with `GET /lists/{shortId}/activities?limit=1000` on a shopping list:
+
+- The response is `{activities, thereAreMoreResults, total, skipped}`, newest first. `total` was `true`, not a count.
+- An activity has `type`, `created_at`, `listEntryUUID`, `listEntryId`, `listEntryDisplayString`, `changedDataElementId`, `changedData`, `isBulk`, `bulk_rowcount` and user, list and workspace fields. Not every activity has `listEntryUUID`.
+- Types seen besides the documented ones: `29`, `32`–`35` and `40`, the last four for checklist changes (`changedData.checklist`, `checklistItem`, `from`/`to`, `checklistItemsFrom`).
+- A status change is `type: 2` with `changedDataElementId` = the status element and `changedData.categories` = `{elementcategoryId, valueFrom, valueTo, valueFromIsDone, valueToIsDone, valueFromAsStrings, valueToAsStrings}`. `valueToIsDone: true` marks the completion.
+- An activity's `created_at` equals the entry's `updated_at` from that change. For 342 of 356 completed entries in the window, `updated_at` was exactly the time of their last status-to-done activity; the others were edited again afterwards.
+
+Not tried: the `filter` parameter, `skip` and `activities/sync`.
+
 ## Watermark sync
 
 `POST /lists/{listShortId}/entries/sync` returns the most recently updated entries of a list. The first call sends no watermark; later calls send the watermark of the previous response. `excludeDeprecatedBefore` (the time of the first call) skips entries deprecated before the sync started. Not tried yet.
