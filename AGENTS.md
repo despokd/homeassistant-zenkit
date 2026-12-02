@@ -15,7 +15,7 @@ Key facts:
 - Zenkit API quirks and undocumented behavior go in [docs/zenkit/](docs/zenkit/README.md).
 - docs have a README.md in each directory as starting point
 - Every entity attribute needs a translated name (`entity.<platform>.<translation_key>.state_attributes.<attribute>.name`) in `strings.json`, `translations/en.json` and `translations/de.json`. The entity needs a `translation_key` for this. `tests/test_translations.py` checks it.
-- `README.md` is the page shown in the HA Marketplace and HACS. Use absolute `raw.githubusercontent.com` URLs for images there (relative paths and `brands.home-assistant.io` don't work).
+- `README.md` is the page shown in the HA Marketplace and HACS. Use absolute `raw.githubusercontent.com` URLs for images there (relative paths and `brands.home-assistant.io` don't work). Wrap GitHub-only parts (badges, installation) in `<!-- ha-marketplace:exclude-start -->` / `<!-- ha-marketplace:exclude-end -->`, so the Marketplace (HA 2026.12+) leaves them out, see the [repository structure reference](https://contributors.home-assistant.io/marketplace/reference/repository-structure/#leave-part-of-your-readme-out-of-the-marketplace). Marketplace changes are announced in the [contributors blog](https://contributors.home-assistant.io/blog/rss.xml).
 
 ## Resources
 
