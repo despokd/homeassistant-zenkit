@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 import logging
+from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -26,6 +27,18 @@ _LOGGER = logging.getLogger(__name__)
 LIST_MODELS = {"taskList": "task_list", "project": "project", "database": "database"}
 
 type ZenkitConfigEntry = ConfigEntry[ZenkitDataUpdateCoordinator]
+
+
+def device_info_dict(info: DeviceInfo) -> dict[str, Any]:
+    """The set fields of a device info, for unpacking and reading them.
+
+    DeviceInfo is a TypedDict up to Home Assistant 2026.11 and a dataclass from
+    2026.12, whose dict-style use is deprecated and stops working in 2027.12. Once
+    the minimum version is 2026.12, use `info.as_dict()` and the attributes instead.
+    """
+    if (as_dict := getattr(info, "as_dict", None)) is not None:
+        return as_dict()
+    return dict(info)
 
 
 class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
@@ -232,11 +245,11 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         """The translated device model, the key before translations are loaded."""
         return self.models.get(key, key)
 
-    def _via_account(self) -> DeviceInfo:
+    def _via_account(self) -> dict[str, Any]:
         """Link a device to the account device, once it is registered."""
         if self.account_device_id is None:
-            return DeviceInfo()
-        return DeviceInfo(via_device_id=self.account_device_id)
+            return {}
+        return {"via_device_id": self.account_device_id}
 
     @property
     def device_identifiers(self) -> set[tuple[str, str]]:
@@ -247,7 +260,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
             identifier
             for device in devices
             if device is not None
-            for identifier in device["identifiers"]
+            for identifier in device_info_dict(device)["identifiers"]
         }
 
     async def async_refresh_list(self, list_short_id: str) -> None:

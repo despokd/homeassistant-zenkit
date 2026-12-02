@@ -2,7 +2,11 @@
 
 from unittest.mock import MagicMock
 
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    area_registry as ar,
+    device_registry as dr,
+    entity_registry as er,
+)
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.zenkit import (
@@ -14,7 +18,10 @@ from custom_components.zenkit import (
     async_remove_config_entry_device,
 )
 from custom_components.zenkit.const import DOMAIN
-from custom_components.zenkit.coordinator import ZenkitDataUpdateCoordinator
+from custom_components.zenkit.coordinator import (
+    ZenkitDataUpdateCoordinator,
+    device_info_dict,
+)
 
 
 async def test_sets_unique_id_of_old_entry(hass):
@@ -83,13 +90,14 @@ async def test_migrates_old_device_to_account_device(hass):
     old = registry.async_get_or_create(
         config_entry_id=entry.entry_id, identifiers={(DOMAIN, "906842")}, name="u"
     )
-    registry.async_update_device(old.id, area_id="office")
+    area = ar.async_get(hass).async_create("Office")
+    registry.async_update_device(old.id, area_id=area.id)
 
     _register_devices(hass, entry, _coordinator(hass, entry))
 
     device = registry.async_get(old.id)
     assert device.identifiers == {(DOMAIN, f"{entry.entry_id}_account_906842")}
-    assert device.area_id == "office"
+    assert device.area_id == area.id
     assert len(dr.async_entries_for_config_entry(registry, entry.entry_id)) == 2
 
 
@@ -170,7 +178,7 @@ async def test_device_of_removed_list_is_removed_with_entities(hass):
     for zenkit_list in (kept, gone):
         device = devices.async_get_or_create(
             config_entry_id=entry.entry_id,
-            **coordinator.list_device_info(zenkit_list),
+            **device_info_dict(coordinator.list_device_info(zenkit_list)),
         )
         entities.async_get_or_create(
             "todo",
@@ -199,7 +207,8 @@ async def test_device_of_renamed_list_is_renamed(hass):
     coordinator = _coordinator(hass, entry, [zenkit_list])
     devices = dr.async_get(hass)
     device = devices.async_get_or_create(
-        config_entry_id=entry.entry_id, **coordinator.list_device_info(zenkit_list)
+        config_entry_id=entry.entry_id,
+        **device_info_dict(coordinator.list_device_info(zenkit_list)),
     )
     devices.async_update_device(device.id, name_by_user="Mine")
     coordinator._lists = [
