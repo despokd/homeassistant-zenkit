@@ -19,7 +19,7 @@ custom_components/zenkit/
 ├── image.py          # Profile image of the account (public URL, no API key)
 ├── diagnostics.py    # Config entry diagnostics: redacted user, lists with element roles, failures
 ├── const.py          # CONF_SHOPPING_LIST, CONF_LIST_TYPES, OPTIONAL_LIST_TYPES, DOMAIN, ZENKIT_URL, API_URL, UPDATE_INTERVAL, USER_UPDATE_INTERVAL, ENTRIES_LIMIT, RETRY_DELAYS, REQUEST_TIMEOUT, DUE_DATE_FORMAT, DUE_DATETIME_FORMAT
-├── exceptions.py     # ZenkitException > CannotConnectException, CannotLoginException, UpdateFailedException, InvalidValueException (a ServiceValidationError with a translated message)
+├── exceptions.py     # ZenkitException > CannotConnectException, CannotLoginException, UpdateFailedException (> RateLimitedException with `retry_after`), InvalidValueException (a ServiceValidationError with a translated message)
 ├── manifest.json     # HA manifest (integration_type `hub`, cloud_polling, after_dependencies `conversation`, no requirements: `aiohttp` ships with HA)
 ├── services.yaml     # Fields of the actions
 ├── icons.json        # Action icons
