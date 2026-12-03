@@ -7,7 +7,7 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_TOKEN, Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
@@ -45,7 +45,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ZenkitConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: ZenkitConfigEntry) -> None:
     """Set up Zenkit from a config entry."""
 
     api_key = entry.data[CONF_TOKEN]
@@ -53,15 +53,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZenkitConfigEntry) -> bo
 
     try:
         user = await zk.login()
-    except (TimeoutError, CannotConnectException) as error:
-        _LOGGER.error("Error connecting to Zenkit api")
-        raise ConfigEntryNotReady from error
     except CannotLoginException as error:
-        _LOGGER.error("Authentication error connecting to Zenkit api")
-        return False
+        # Starts the reauth flow, see config_flow.async_step_reauth
+        raise ConfigEntryAuthFailed(
+            translation_domain=DOMAIN, translation_key="invalid_auth"
+        ) from error
+    except (TimeoutError, CannotConnectException) as error:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN, translation_key="cannot_connect"
+        ) from error
     except Exception as error:
-        _LOGGER.error("Unexpected error connecting to Zenkit api")
-        raise ConfigEntryNotReady from error
+        _LOGGER.exception("Unexpected error connecting to Zenkit api")
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN, translation_key="cannot_connect"
+        ) from error
 
     _set_unique_id(hass, entry, str(user["id"]))
 
@@ -81,8 +86,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZenkitConfigEntry) -> bo
     update_list_devices()
     entry.async_on_unload(coordinator.async_add_listener(update_list_devices))
     async_setup_shopping_list(hass, entry)
-
-    return True
 
 
 def _set_unique_id(hass: HomeAssistant, entry: ConfigEntry, user_id: str) -> None:

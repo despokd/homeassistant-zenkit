@@ -10,6 +10,13 @@
         "data_description": {
           "list_types": "Projects and databases are only synced when ticked here. All other lists, such as to-do lists, are always synced. Projects and databases have other fields, so their items may fit less well as to-do items."
         }
+      },
+      "reauth_confirm": {
+        "title": "Re-enter the API token",
+        "description": "Zenkit rejected the API token of {account}. Enter a new token from your Account > Integrations > API Tokens section in Zenkit.",
+        "data": {
+          "token": "[%key:common::config_flow::data::api_token%]"
+        }
       }
     },
     "error": {
@@ -18,7 +25,9 @@
       "unknown": "[%key:common::config_flow::error::unknown%]"
     },
     "abort": {
-      "already_configured": "[%key:common::config_flow::abort::already_configured_account%]"
+      "already_configured": "[%key:common::config_flow::abort::already_configured_account%]",
+      "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]",
+      "wrong_account": "The API token belongs to another Zenkit account. Use a token of the account you set up."
     }
   },
   "options": {
@@ -238,6 +247,12 @@
     },
     "item_not_found": {
       "message": "{list} has no entry \"{item}\""
+    },
+    "invalid_auth": {
+      "message": "Zenkit rejected the API token"
+    },
+    "cannot_connect": {
+      "message": "Can't connect to Zenkit"
     }
   },
   "services": {

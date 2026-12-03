@@ -8,6 +8,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -21,12 +22,20 @@ from .const import (
     ZENKIT_URL,
 )
 from .api import Zenkit
+from .exceptions import CannotLoginException
 
 _LOGGER = logging.getLogger(__name__)
 # Device model translation keys by list resourceType, others are "list"
 LIST_MODELS = {"taskList": "task_list", "project": "project", "database": "database"}
 
 type ZenkitConfigEntry = ConfigEntry[ZenkitDataUpdateCoordinator]
+
+
+def _auth_failed() -> ConfigEntryAuthFailed:
+    """The error that makes Home Assistant start the reauth flow."""
+    return ConfigEntryAuthFailed(
+        translation_domain=DOMAIN, translation_key="invalid_auth"
+    )
 
 
 def device_info_dict(info: DeviceInfo) -> dict[str, Any]:
@@ -100,7 +109,9 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
                         list_shortId,
                     )
             # A failing list only makes its own entity unavailable
-            entries = await self._async_fetch_entries(list_shortId, list["name"])
+            entries = await self._async_fetch_entries(
+                list_shortId, list["name"], raise_auth=True
+            )
             if entries is not None:
                 lists_entries[list_shortId] = entries
 
@@ -125,6 +136,8 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
             self.organization_members = await self.zk.get_organization_members_count(
                 organization_id
             )
+        except CannotLoginException as error:
+            raise _auth_failed() from error
         except Exception as error:
             _LOGGER.warning("Failed to fetch account data: %s", error)
             return
@@ -145,6 +158,8 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
             return
         try:
             lists = await self.zk.get_lists()
+        except CannotLoginException as error:
+            raise _auth_failed() from error
         except Exception as error:
             if self._lists is None:
                 raise UpdateFailed("Failed to fetch lists") from error
@@ -284,11 +299,24 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         await self.async_refresh()
 
     async def _async_fetch_entries(
-        self, list_short_id: str, name: str
+        self, list_short_id: str, name: str, raise_auth: bool = False
     ) -> list[dict] | None:
-        """Fetch the entries of a list, None and marked as failed on error."""
+        """Fetch the entries of a list, None and marked as failed on error.
+
+        With `raise_auth`, a rejected API key raises ConfigEntryAuthFailed.
+        """
         try:
             entries = await self.zk.get_list_entries(list_short_id)
+        except CannotLoginException as error:
+            if raise_auth:
+                raise _auth_failed() from error
+            _LOGGER.warning(
+                "Failed to fetch entries for list %s (%s): API key rejected",
+                name,
+                list_short_id,
+            )
+            self.failed_lists.add(list_short_id)
+            return None
         except Exception as error:
             _LOGGER.warning(
                 "Failed to fetch entries for list %s (%s): %s",

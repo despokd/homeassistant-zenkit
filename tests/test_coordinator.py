@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
+from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.device_registry import DeviceEntryType
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
@@ -13,7 +14,10 @@ from custom_components.zenkit.coordinator import (
     ZenkitDataUpdateCoordinator,
     device_info_dict,
 )
-from custom_components.zenkit.exceptions import UpdateFailedException
+from custom_components.zenkit.exceptions import (
+    CannotLoginException,
+    UpdateFailedException,
+)
 
 LISTS = [{"shortId": "a", "name": "A"}, {"shortId": "b", "name": "B"}]
 USER = {
@@ -86,6 +90,49 @@ async def test_all_lists_failing_fails_update(coordinator, entries):
     with pytest.raises(UpdateFailed):
         await coordinator._async_update_data()
     assert coordinator.failed_lists == {"a", "b"}
+
+
+async def test_rejected_key_on_entries_fails_auth(coordinator, entries):
+    entries["b"] = CannotLoginException()
+
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator._async_update_data()
+
+
+async def test_rejected_key_on_lists_fails_auth(coordinator):
+    coordinator.zk.get_lists.side_effect = CannotLoginException()
+
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator._async_update_data()
+
+
+async def test_rejected_key_on_account_fails_auth(coordinator):
+    coordinator.zk.login.side_effect = CannotLoginException()
+
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator._async_update_data()
+
+
+async def test_rejected_key_starts_reauth(hass, coordinator, entries):
+    coordinator.config_entry.add_to_hass(hass)
+    entries["a"] = CannotLoginException()
+
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+
+    assert not coordinator.last_update_success
+    flows = hass.config_entries.flow.async_progress()
+    assert [flow["context"]["source"] for flow in flows] == ["reauth"]
+
+
+async def test_rejected_key_on_refresh_list_marks_only_that_list(coordinator, entries):
+    coordinator.async_set_updated_data(await coordinator._async_update_data())
+    entries["a"] = CannotLoginException()
+
+    await coordinator.async_refresh_list("a")
+
+    assert coordinator.data == {"b": [{"uuid": "b1"}]}
+    assert coordinator.failed_lists == {"a"}
 
 
 async def test_refresh_list_fetches_only_that_list(coordinator, entries):
