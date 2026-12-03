@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.2.0](https://github.com/despokd/homeassistant-zenkit/compare/v2.1.0...v2.2.0) (2026-12-03)
+
+
+### Features
+
+* list Zenkit under Calendars & to-dos in the Marketplace ([#91](https://github.com/despokd/homeassistant-zenkit/issues/91)) ([fe7639b](https://github.com/despokd/homeassistant-zenkit/commit/fe7639b0c11bbe0660d1225321a6bb3478492566))
+
+
+### Bug Fixes
+
+* stop using DeviceInfo as a dict for Home Assistant 2026.12 ([#88](https://github.com/despokd/homeassistant-zenkit/issues/88)) ([747f453](https://github.com/despokd/homeassistant-zenkit/commit/747f453ef26f99fb5d80a40d164b3392df994574))
+
 ## [2.1.0](https://github.com/despokd/homeassistant-zenkit/compare/v2.0.0...v2.1.0) (2026-11-12)
 
 
