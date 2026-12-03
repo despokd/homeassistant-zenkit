@@ -321,6 +321,8 @@ class Zenkit:
         # https://base.zenkit.com/docs/api/workspaces/get-api-v1-users-me-workspaceswithlists
         url = f"{API_URL}/users/me/workspacesWithLists"
         response = await self._request("GET", url)
+        if response.status == 401:
+            raise CannotLoginException
         workspaces = response.json()
         lists = []
         for workspace in workspaces:
@@ -377,6 +379,9 @@ class Zenkit:
                 )
                 retry = True
             else:
+                if response.status == 401:
+                    # The API key was revoked, the coordinator starts a reauth
+                    raise CannotLoginException
                 if response.status == 200:
                     try:
                         return response.json()
