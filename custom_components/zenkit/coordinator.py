@@ -21,6 +21,7 @@ from .const import (
     ZENKIT_URL,
 )
 from .api import Zenkit
+from .exceptions import RateLimitedException
 
 _LOGGER = logging.getLogger(__name__)
 # Device model translation keys by list resourceType, others are "list"
@@ -100,7 +101,15 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
                         list_shortId,
                     )
             # A failing list only makes its own entity unavailable
-            entries = await self._async_fetch_entries(list_shortId, list["name"])
+            try:
+                entries = await self._async_fetch_entries(
+                    list_shortId, list["name"], raise_rate_limit=True
+                )
+            except RateLimitedException as error:
+                # The limit is per account, the other lists would fail as well
+                raise UpdateFailed(
+                    "Rate limited by Zenkit", retry_after=error.retry_after
+                ) from error
             if entries is not None:
                 lists_entries[list_shortId] = entries
 
@@ -284,9 +293,12 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         await self.async_refresh()
 
     async def _async_fetch_entries(
-        self, list_short_id: str, name: str
+        self, list_short_id: str, name: str, raise_rate_limit: bool = False
     ) -> list[dict] | None:
-        """Fetch the entries of a list, None and marked as failed on error."""
+        """Fetch the entries of a list, None and marked as failed on error.
+
+        With `raise_rate_limit`, a RateLimitedException is raised instead.
+        """
         try:
             entries = await self.zk.get_list_entries(list_short_id)
         except Exception as error:
@@ -297,6 +309,8 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
                 error,
             )
             self.failed_lists.add(list_short_id)
+            if raise_rate_limit and isinstance(error, RateLimitedException):
+                raise
             return None
         self.failed_lists.discard(list_short_id)
         _LOGGER.debug(
