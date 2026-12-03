@@ -229,6 +229,17 @@ def _item_details(
     return details
 
 
+def _completed_at(entry: dict[str, Any]) -> datetime.datetime | None:
+    """When an entry was last changed, which is when it was completed for most.
+
+    Zenkit has no completion time, see docs/technical/todoitem-mapping.md.
+    """
+    try:
+        return dt_util.as_local(datetime.datetime.fromisoformat(entry["updated_at"]))
+    except (KeyError, TypeError, ValueError):
+        return None
+
+
 def _is_uuid(value: str) -> bool:
     """Whether a value is a uuid, so it can't change the path of a request."""
     try:
@@ -322,11 +333,15 @@ class ZenkitTodoListEntity(
         items = []
         details = {}
         elements = self._elements
-        list_entries = self.coordinator.data.get(self.list_short_id, [])
-        for entry in list_entries:
+        completed_uids = {entry["uuid"] for entry in self._completed}
+        for entry in self._entries:
             status = _completion_status(entry, elements)
-            # skip completed items
-            if status == TodoItemStatus.COMPLETED:
+            # Completed entries come only from the completed ones, among the open
+            # ones they are skipped (they are there while the fields are unknown)
+            if (
+                status == TodoItemStatus.COMPLETED
+                and entry["uuid"] not in completed_uids
+            ):
                 continue
 
             items.append(
@@ -336,6 +351,11 @@ class ZenkitTodoListEntity(
                     status=status,
                     description=_description(entry, elements),
                     due=_due_date(entry, elements),
+                    completed=(
+                        _completed_at(entry)
+                        if status == TodoItemStatus.COMPLETED
+                        else None
+                    ),
                 )
             )
             if item_details := _item_details(entry, elements):
@@ -361,6 +381,22 @@ class ZenkitTodoListEntity(
             super().available
             and self.list_short_id not in self.coordinator.failed_lists
         )
+
+    @property
+    def _completed(self) -> list[dict]:
+        """Recently completed entries, empty unless shown by the option."""
+        if not self.coordinator.completed_days:
+            return []
+        return self.coordinator.completed.get(self.list_short_id, [])
+
+    @property
+    def _entries(self) -> list[dict]:
+        """Open entries, then recently completed ones not among them."""
+        entries = self.coordinator.data.get(self.list_short_id, [])
+        uids = {entry["uuid"] for entry in entries}
+        return entries + [
+            entry for entry in self._completed if entry["uuid"] not in uids
+        ]
 
     @property
     def _elements(self) -> list[dict] | None:
@@ -448,10 +484,10 @@ class ZenkitTodoListEntity(
     async def _async_find_entry(self, item: str) -> str:
         """Get the uid of an entry by its uid or title, as todo.update_item does.
 
-        The coordinator only has open entries, so a uid that is not among them
-        is looked up in Zenkit, which finds completed entries too.
+        The coordinator has open and recently completed entries only, so a uid
+        that is not among them is looked up in Zenkit, which finds all entries.
         """
-        for entry in self.coordinator.data.get(self.list_short_id, []):
+        for entry in self._entries:
             if item in (entry["uuid"], entry["displayString"]):
                 return entry["uuid"]
         if _is_uuid(item):
@@ -471,12 +507,7 @@ class ZenkitTodoListEntity(
         """Update a To-do item."""
         # HA passes the whole item, so only send fields which changed
         entry = next(
-            (
-                entry
-                for entry in self.coordinator.data.get(self.list_short_id, [])
-                if entry["uuid"] == item.uid
-            ),
-            None,
+            (entry for entry in self._entries if entry["uuid"] == item.uid), None
         )
         elements = self._elements
         changes = {}
@@ -521,7 +552,7 @@ class ZenkitTodoListEntity(
             previous_id = next(
                 (
                     entry["id"]
-                    for entry in self.coordinator.data.get(self.list_short_id, [])
+                    for entry in self._entries
                     if entry["uuid"] == previous_uid
                 ),
                 None,

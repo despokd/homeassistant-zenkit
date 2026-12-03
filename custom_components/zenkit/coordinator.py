@@ -13,6 +13,8 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    COMPLETED_UPDATE_INTERVAL,
+    CONF_COMPLETED_DAYS,
     CONF_LIST_TYPES,
     DOMAIN,
     OPTIONAL_LIST_TYPES,
@@ -72,6 +74,10 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         self._lists_updated: datetime | None = None
         # Short ids of lists whose last fetch failed, their entities are unavailable
         self.failed_lists: set[str] = set()
+        # Recently completed entries per list short id, only with CONF_COMPLETED_DAYS,
+        # fetched every COMPLETED_UPDATE_INTERVAL and after a write to the list
+        self.completed: dict[str, list[dict]] = {}
+        self._completed_updated: datetime | None = None
         # The account of the API key and its organization, from login, refreshed
         # every USER_UPDATE_INTERVAL, the first update fetches the organization
         self.user = user
@@ -106,6 +112,15 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
 
         if self.lists and not lists_entries:
             raise UpdateFailed("Failed to fetch entries of all lists")
+
+        if self.completed_days and (
+            self._completed_updated is None
+            or dt_util.utcnow() - self._completed_updated
+            >= timedelta(seconds=COMPLETED_UPDATE_INTERVAL)
+        ):
+            for list_shortId in lists_entries:
+                await self._async_fetch_completed(list_shortId)
+            self._completed_updated = dt_util.utcnow()
 
         if (
             self._account_updated is None
@@ -158,6 +173,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         for short_id in removed:
             self.zk.elements.pop(short_id, None)
             self.failed_lists.discard(short_id)
+            self.completed.pop(short_id, None)
         self._lists = lists
         self._lists_updated = dt_util.utcnow()
         _LOGGER.debug("Fetched %s lists", len(lists))
@@ -168,6 +184,27 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         types = options.get(CONF_LIST_TYPES, OPTIONAL_LIST_TYPES)
         resource_type = zenkit_list.get("resourceType")
         return resource_type not in OPTIONAL_LIST_TYPES or resource_type in types
+
+    @property
+    def completed_days(self) -> int:
+        """Days completed entries are shown for, 0 if they are not shown."""
+        options = self.config_entry.options if self.config_entry else {}
+        return int(options.get(CONF_COMPLETED_DAYS) or 0)
+
+    async def _async_fetch_completed(self, list_short_id: str) -> None:
+        """Fetch the recently completed entries of a list, keeps the last on error."""
+        since = dt_util.utcnow() - timedelta(days=self.completed_days)
+        try:
+            self.completed[list_short_id] = await self.zk.get_completed_entries(
+                list_short_id, since
+            )
+        except Exception as error:
+            # Retried on the next fetch, the open entries are still shown
+            _LOGGER.warning(
+                "Failed to fetch completed entries for list %s: %s",
+                list_short_id,
+                error,
+            )
 
     @property
     def lists(self) -> list[dict]:
@@ -267,6 +304,8 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         """Fetch the entries of one list, e.g. after a write to it."""
         name = (self.get_list(list_short_id) or {}).get("name", list_short_id)
         entries = await self._async_fetch_entries(list_short_id, name)
+        if entries is not None and self.completed_days:
+            await self._async_fetch_completed(list_short_id)
         data = {
             short_id: list_entries
             for short_id, list_entries in (self.data or {}).items()
@@ -281,6 +320,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         self.zk.elements.clear()
         self._lists_updated = None
         self._account_updated = None
+        self._completed_updated = None
         await self.async_refresh()
 
     async def _async_fetch_entries(

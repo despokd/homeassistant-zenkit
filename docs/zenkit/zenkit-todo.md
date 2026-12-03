@@ -115,7 +115,7 @@ Counts were checked against all completed entries fetched without the date term.
 ]}}
 ```
 
-`inRange`, `lessOrEqual` and `dateTo` were not tried.
+`inRange`, `lessOrEqual` and `dateTo` were not tried. The integration uses this filter for the __Show completed items__ option (`completed_entries_filter` in `elements.py`), finding Last Updated by its category (9).
 
 ## Entry order
 

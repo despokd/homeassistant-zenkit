@@ -10,6 +10,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.zenkit.const import (
+    CONF_COMPLETED_DAYS,
     CONF_LIST_TYPES,
     CONF_SHOPPING_LIST,
     DOMAIN,
@@ -111,7 +112,11 @@ async def test_options_choose_shopping_list(hass):
         )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {CONF_SHOPPING_LIST: "b-uuid", CONF_LIST_TYPES: ["project"]}
+    assert entry.options == {
+        CONF_SHOPPING_LIST: "b-uuid",
+        CONF_LIST_TYPES: ["project"],
+        CONF_COMPLETED_DAYS: 0,
+    }
 
 
 async def test_options_of_unloaded_entry_have_no_lists(hass):
@@ -135,4 +140,23 @@ async def test_options_list_types_default_to_all(hass):
             result["flow_id"], {}
         )
 
-    assert entry.options == {CONF_LIST_TYPES: ["project", "database"]}
+    assert entry.options == {
+        CONF_LIST_TYPES: ["project", "database"],
+        CONF_COMPLETED_DAYS: 0,
+    }
+
+
+async def test_options_show_completed_days(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="906842", version=2, options={CONF_COMPLETED_DAYS: 3}
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch("custom_components.zenkit.async_setup_entry", return_value=True):
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"], {CONF_COMPLETED_DAYS: 7.0}
+        )
+
+    assert entry.options[CONF_COMPLETED_DAYS] == 7
+    assert type(entry.options[CONF_COMPLETED_DAYS]) is int

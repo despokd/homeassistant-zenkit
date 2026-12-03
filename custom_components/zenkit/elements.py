@@ -1,10 +1,13 @@
 """Lookup of the elements (fields) of a list, see docs/zenkit/zenkit-todo.md."""
 
-from .const import COMPLETED_COLOR
+import datetime
+
+from .const import COMPLETED_COLOR, DUE_DATETIME_FORMAT
 
 TEXT_ELEMENT = 1
 DATE_ELEMENT = 4
 CATEGORIES_ELEMENT = 6
+UPDATED_AT_ELEMENT = 9
 HIERARCHY_ELEMENT = 17
 SUBENTRIES_ELEMENT = 18
 DEPENDENCIES_ELEMENT = 19
@@ -123,6 +126,42 @@ def open_entries_filter(elements: list[dict] | None) -> dict:
                     "filterCategories": [done["id"]],
                     "negated": True,
                 }
+            ]
+        }
+    }
+
+
+def completed_entries_filter(
+    elements: list[dict] | None, since: datetime.datetime
+) -> dict | None:
+    """Get the entries filter for completed entries changed since a point in time.
+
+    Matches the done option of the status element and the list's Last Updated
+    element from `since`, see docs/zenkit/zenkit-todo.md#date-filters. None while
+    the fields are unknown or the list lacks either element.
+    """
+    stage = stage_element(elements) if elements else None
+    done = status_option(stage, True) if stage else None
+    updated = _category_element(elements, UPDATED_AT_ELEMENT) if elements else None
+    if done is None or updated is None:
+        return None
+    return {
+        "AND": {
+            "TERMS": [
+                {
+                    "elementId": stage["id"],
+                    "modus": "contains",
+                    "filterCategories": [done["id"]],
+                },
+                {
+                    "elementId": updated["id"],
+                    "modus": "greaterOrEqual",
+                    # 10: from `dateFrom`, an absolute point in time
+                    "dateType": 10,
+                    "dateFrom": since.astimezone(datetime.timezone.utc).strftime(
+                        DUE_DATETIME_FORMAT
+                    ),
+                },
             ]
         }
     }

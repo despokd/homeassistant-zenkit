@@ -20,7 +20,9 @@ Zenkit lists have user-defined fields, keyed `<elementUuid>_<type>`. Fields are 
 
 Items keep the order of the API response, which is ascending by the entry's top-level `sortOrder` ([Entry order](../zenkit/zenkit-todo.md#entry-order)). `async_move_todo_item` (`MOVE_TODO_ITEM`) sends the numeric `id` of `previous_uid` from the coordinator data as anchor, `null` for the top; a `previous_uid` not in the data raises `item_not_found`. Hidden completed entries keep their `sortOrder`, so they may end up on either side of a moved item.
 
-Completed items are not shown in HA. Once a list's elements are known, Zenkit leaves them out of the response already ([Filtering entries](../zenkit/zenkit-todo.md#filtering-entries)); until then, and as a safety net, the entities, sensors and calendar skip them too.
+Completed items are not shown in HA by default. Once a list's elements are known, Zenkit leaves them out of the response already ([Filtering entries](../zenkit/zenkit-todo.md#filtering-entries)); until then, and as a safety net, the entities, sensors and calendar skip them too.
+
+With the `CONF_COMPLETED_DAYS` option (#86), the todo entity also shows `coordinator.completed`: the completed entries whose Last Updated is within that many days, fetched separately (see [Data flow](data-flow.md)). They follow the open items, in entry order, deduplicated by uid; completed entries among the open data are still skipped. `TodoItem.completed` is the entry's top-level `updated_at` (local time): for 96 % of the checked entries it equaled the time of the status-to-done activity, it only moves when the entry is changed again later. Activities would give the exact time but cost a request per list ([Activities](../zenkit/api-overview.md#activities)). Writes, moves and `zenkit.update_entry` look entries up among open and shown completed ones, so a moved item can be anchored to a completed one and reopening one sends only `completed=False`. `async_delete_todo_items` (the card's "Clear checked items") deprecates them in Zenkit like any delete. Sensors and the calendar use the open data only.
 
 ## Lists without a status field
 
@@ -32,7 +34,7 @@ HA has no feature flag to disable completion only, dropping `UPDATE_TODO_ITEM` w
 
 ## Item details
 
-HA todo items have no sub-tasks (#43), so the entity has a read-only `item_details` attribute. It maps the uid of each shown (open) item to what it has, empty values and items without any are left out; the attribute is missing if no item has details:
+HA todo items have no sub-tasks (#43), so the entity has a read-only `item_details` attribute. It maps the uid of each shown item to what it has, empty values and items without any are left out; the attribute is missing if no item has details:
 
 ```yaml
 item_details:
@@ -45,4 +47,4 @@ item_details:
       - {name: Checklist, checked: 1, total: 4}
 ```
 
-Referenced uids may be completed items, which are not in the todo list.
+Referenced uids may be completed items, which are not in the todo list unless shown by `CONF_COMPLETED_DAYS`. Shown completed items have details too.

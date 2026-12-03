@@ -61,6 +61,8 @@ def entity():
     coordinator.zk.create_entry = AsyncMock()
     coordinator.async_refresh_list = AsyncMock()
     coordinator.failed_lists = set()
+    coordinator.completed_days = 0
+    coordinator.completed = {}
     # Removed lists keep their last known name and attributes
     coordinator.get_list.return_value = None
     return ZenkitTodoListEntity(coordinator, "1", "list", "list-uuid", "List")
@@ -647,3 +649,91 @@ async def test_move_item_after_unknown_item_fails(entity_with_entries):
 
 def test_supports_moving_items(entity):
     assert entity.supported_features & TodoListEntityFeature.MOVE_TODO_ITEM
+
+
+COMPLETED_ENTRY = {
+    "id": 9,
+    "uuid": "done-entry-uuid",
+    "displayString": "Buy bread",
+    f"{STAGE}_categories": [2],
+    "updated_at": "2026-12-01T17:19:09.477Z",
+}
+
+
+@pytest.fixture
+def entity_with_completed(entity_with_fields):
+    """Todo entity showing completed entries of the last 7 days."""
+    entity_with_fields.coordinator.completed_days = 7
+    entity_with_fields.coordinator.completed = {"list": [COMPLETED_ENTRY]}
+    return entity_with_fields
+
+
+def test_completed_items_are_shown_after_open_ones(entity_with_completed):
+    items = _items(entity_with_completed)
+
+    assert [(item.uid, item.status) for item in items] == [
+        ("entry-uuid", TodoItemStatus.NEEDS_ACTION),
+        ("done-entry-uuid", TodoItemStatus.COMPLETED),
+    ]
+    assert items[0].completed is None
+    assert items[1].completed == datetime.datetime(
+        2026, 12, 1, 17, 19, 9, 477000, tzinfo=datetime.UTC
+    )
+
+
+def test_completed_item_without_timestamp(entity_with_completed):
+    entity_with_completed.coordinator.completed = {
+        "list": [{**COMPLETED_ENTRY, "updated_at": None}]
+    }
+
+    assert _items(entity_with_completed)[1].completed is None
+
+
+def test_completed_items_hidden_without_option(entity_with_completed):
+    entity_with_completed.coordinator.completed_days = 0
+
+    assert [item.uid for item in _items(entity_with_completed)] == ["entry-uuid"]
+
+
+def test_completed_open_entry_is_skipped(entity_with_fields):
+    entity_with_fields.coordinator.completed_days = 7
+    entity_with_fields.coordinator.data["list"].append(COMPLETED_ENTRY)
+
+    assert [item.uid for item in _items(entity_with_fields)] == ["entry-uuid"]
+
+
+def test_entry_in_both_is_shown_once(entity_with_completed):
+    open_entry = entity_with_completed.coordinator.data["list"][0]
+    entity_with_completed.coordinator.completed = {
+        "list": [COMPLETED_ENTRY, {**open_entry, f"{STAGE}_categories": [2]}]
+    }
+
+    assert [item.uid for item in _items(entity_with_completed)] == [
+        "entry-uuid",
+        "done-entry-uuid",
+    ]
+
+
+async def test_reopen_completed_item_writes_status_only(entity_with_completed):
+    await entity_with_completed.async_update_todo_item(
+        TodoItem(
+            uid="done-entry-uuid",
+            summary="Buy bread",
+            status=TodoItemStatus.NEEDS_ACTION,
+        )
+    )
+
+    entity_with_completed.coordinator.zk.update_entry.assert_awaited_once_with(
+        "list", "done-entry-uuid", completed=False
+    )
+
+
+async def test_move_item_after_completed_item(entity_with_completed):
+    entity_with_completed.coordinator.data["list"][0]["id"] = 1
+    entity_with_completed.coordinator.zk.reorder_entry = AsyncMock()
+
+    await entity_with_completed.async_move_todo_item("entry-uuid", "done-entry-uuid")
+
+    entity_with_completed.coordinator.zk.reorder_entry.assert_awaited_once_with(
+        "list", "entry-uuid", 9
+    )

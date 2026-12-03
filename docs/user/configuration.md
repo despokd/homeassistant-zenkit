@@ -7,6 +7,7 @@ Go to Configuration -> Integrations and click on "add integration". Then search 
 ### Configuration Variables
 
 - __token__: Your API Key from Your Account > Integrations > API Key
+- __Show completed items (days)__ (options only): completed items changed in the last this many days are shown, 0 (default) shows none, see [Completed items](#completed-items)
 - __Also sync__: whether __Projects__ and __Databases__ are synced (both by default). All other list types are always synced. Change it later in Settings > Devices & services > Zenkit > ⚙ (Configure)
 
 ### List types
@@ -49,7 +50,16 @@ Example template: `{{ state_attr('todo.groceries', 'folder_path') | join(' / ') 
 
 ### Completed items
 
-Completing an item sets the list's done status in Zenkit, and the item disappears from Home Assistant. Completed items aren't loaded at all, so lists with many done items poll as fast as short ones. To reopen an item, change its status in Zenkit; it shows up again with the next poll.
+Completing an item sets the list's done status in Zenkit. By default the item then disappears from Home Assistant: completed items aren't loaded at all, so lists with many done items poll as fast as short ones. To reopen an item, change its status in Zenkit; it shows up again with the next poll.
+
+To see recently completed items in the to-do card, set Settings > Devices & services > Zenkit > ⚙ (Configure) > __Show completed items (days)__, e.g. to 7 (0, the default, shows none):
+
+- Completed items changed in that many days are shown in the card's completed section, with their completion time. Zenkit has no completion time, so it is the time the item was last changed; editing a completed item later (e.g. its checklist) moves it and keeps it in the list longer.
+- At most 100 completed items are shown per list, in Zenkit order, not the most recent ones; Zenkit can't sort them by date.
+- They are loaded every 5 minutes and after each change from Home Assistant, so items completed in Zenkit may take a few minutes to show up there.
+- Uncheck an item to reopen it in Zenkit.
+- **"Clear checked items" in the to-do card deletes these items in Zenkit too.**
+- The entity state, the count sensors and the calendar still only count open items.
 
 ### Item order
 
@@ -107,7 +117,7 @@ actions:
 | `labels` | Names of tag options. Replaces the labels of the item, `[]` removes them all |
 | `assignees` | Display names or usernames of list members. Replaces the assignees of the item, `[]` removes them all |
 
-Names are matched as in `zenkit.create_entry`. A title matches open items only, the first one if several have it. Completed items can be changed by their uid, e.g. the one `zenkit.create_entry` returns. Checklists can't be changed.
+Names are matched as in `zenkit.create_entry`. A title matches open items (and shown completed items) only, the first one if several have it. Other completed items can be changed by their uid, e.g. the one `zenkit.create_entry` returns. Checklists can't be changed.
 
 ```yaml
 actions:
