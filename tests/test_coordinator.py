@@ -1,5 +1,6 @@
 """Tests for the Zenkit coordinator."""
 
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -8,7 +9,11 @@ from pytest_homeassistant.common import MockConfigEntry
 from homeassistant.helpers.device_registry import DeviceEntryType
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from custom_components.zenkit.const import CONF_LIST_TYPES, DOMAIN
+from custom_components.zenkit.const import (
+    CONF_COMPLETED_DAYS,
+    CONF_LIST_TYPES,
+    DOMAIN,
+)
 from custom_components.zenkit.coordinator import (
     ZenkitDataUpdateCoordinator,
     device_info_dict,
@@ -374,3 +379,77 @@ def test_get_list(coordinator):
 
     assert coordinator.get_list("b") == LISTS[1]
     assert coordinator.get_list("gone") is None
+
+
+@pytest.fixture
+def completed_coordinator(coordinator):
+    """Coordinator showing completed entries of the last 7 days."""
+    coordinator.config_entry = MockConfigEntry(
+        domain=DOMAIN, entry_id="entry", options={CONF_COMPLETED_DAYS: 7}
+    )
+    coordinator.zk.get_completed_entries = AsyncMock(
+        side_effect=lambda short_id, since: [{"uuid": f"{short_id}-done"}]
+    )
+    return coordinator
+
+
+async def test_completed_entries_are_not_fetched_by_default(coordinator):
+    coordinator.zk.get_completed_entries = AsyncMock()
+
+    await coordinator._async_update_data()
+
+    coordinator.zk.get_completed_entries.assert_not_awaited()
+    assert coordinator.completed == {}
+    assert coordinator.completed_days == 0
+
+
+async def test_completed_entries_are_fetched_since_days(completed_coordinator, freezer):
+    freezer.move_to("2026-12-02T10:00:00Z")
+
+    data = await completed_coordinator._async_update_data()
+
+    assert data == {"a": [{"uuid": "a1"}], "b": [{"uuid": "b1"}]}
+    assert completed_coordinator.completed == {
+        "a": [{"uuid": "a-done"}],
+        "b": [{"uuid": "b-done"}],
+    }
+    since = completed_coordinator.zk.get_completed_entries.await_args.args[1]
+    assert since == datetime(2026, 11, 25, 10, tzinfo=UTC)
+
+
+async def test_completed_entries_are_fetched_less_often(completed_coordinator, freezer):
+    await completed_coordinator._async_update_data()
+    freezer.tick(60)
+    await completed_coordinator._async_update_data()
+
+    assert completed_coordinator.zk.get_completed_entries.await_count == 2
+
+    freezer.tick(300)
+    await completed_coordinator._async_update_data()
+
+    assert completed_coordinator.zk.get_completed_entries.await_count == 4
+
+
+async def test_failed_completed_fetch_keeps_last(completed_coordinator, freezer):
+    await completed_coordinator._async_update_data()
+    completed_coordinator.zk.get_completed_entries.side_effect = UpdateFailedException(
+        "down"
+    )
+    freezer.tick(300)
+
+    data = await completed_coordinator._async_update_data()
+
+    assert data == {"a": [{"uuid": "a1"}], "b": [{"uuid": "b1"}]}
+    assert completed_coordinator.completed["a"] == [{"uuid": "a-done"}]
+
+
+async def test_refresh_list_fetches_its_completed_entries(completed_coordinator):
+    completed_coordinator.async_set_updated_data(
+        await completed_coordinator._async_update_data()
+    )
+    completed_coordinator.zk.get_completed_entries.reset_mock()
+
+    await completed_coordinator.async_refresh_list("a")
+
+    assert completed_coordinator.zk.get_completed_entries.await_args.args[0] == "a"
+    assert completed_coordinator.zk.get_completed_entries.await_count == 1

@@ -357,6 +357,60 @@ async def test_get_list_entries_fails_after_retries(api, no_sleep, caplog):
     assert "HTTP 503: <html>down</html>" in caplog.text
 
 
+UPDATED = {"id": 8, "uuid": "updated-uuid", "elementcategory": 9}
+
+
+async def test_get_completed_entries_filters_by_done_and_date(api):
+    api.post = [_page([{"id": 1}], 1)]
+    zk = api.zenkit()
+    zk.elements["list"] = [*ELEMENTS[:3], {**ELEMENTS[3], "id": 7}, UPDATED]
+    since = datetime.datetime(2026, 11, 25, 11, tzinfo=datetime.timezone.utc)
+
+    assert await zk.get_completed_entries("list", since) == [{"id": 1}]
+
+    body = _post_body(api)
+    assert body["skip"] == 0
+    assert body["limit"] == 100
+    assert body["filter"] == {
+        "AND": {
+            "TERMS": [
+                {"elementId": 7, "modus": "contains", "filterCategories": [DONE_ID]},
+                {
+                    "elementId": 8,
+                    "modus": "greaterOrEqual",
+                    "dateType": 10,
+                    "dateFrom": "2026-11-25T11:00:00.000Z",
+                },
+            ]
+        }
+    }
+
+
+async def test_get_completed_entries_one_page_only(api):
+    api.post = [_page([{"id": i} for i in range(100)], 250)]
+    zk = api.zenkit()
+    zk.elements["list"] = [*ELEMENTS[:3], {**ELEMENTS[3], "id": 7}, UPDATED]
+
+    entries = await zk.get_completed_entries("list", datetime.datetime.now())
+
+    assert len(entries) == 100
+    assert len(api.calls("POST")) == 1
+
+
+@pytest.mark.parametrize(
+    "elements",
+    [None, ELEMENTS, [*ELEMENTS[:3], UPDATED]],
+    ids=["unknown", "no updated", "no status"],
+)
+async def test_get_completed_entries_without_fields(api, elements):
+    zk = api.zenkit()
+    if elements is not None:
+        zk.elements["list"] = elements
+
+    assert await zk.get_completed_entries("list", datetime.datetime.now()) == []
+    assert api.calls("POST") == []
+
+
 async def test_get_list_entries_client_error_is_not_retried(api, no_sleep):
     api.post = [_error_response(404, "not found")]
 

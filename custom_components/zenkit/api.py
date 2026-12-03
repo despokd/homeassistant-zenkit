@@ -20,6 +20,7 @@ from .const import (
 )
 from .elements import (
     assignees_element,
+    completed_entries_filter,
     due_element,
     labels_element,
     notes_element,
@@ -349,6 +350,29 @@ class Zenkit:
                 entries
             ):
                 return entries
+
+    async def get_completed_entries(
+        self, list_short_id: str, since: datetime.datetime
+    ) -> list[dict]:
+        """Get the completed entries changed since a point in time.
+
+        One page only, at most ENTRIES_LIMIT entries in entry order: Zenkit can't
+        sort by date. Empty while the list's fields are unknown, or if it has no
+        done status or Last Updated field.
+        """
+        filter = completed_entries_filter(self.elements.get(list_short_id), since)
+        if filter is None:
+            return []
+        page = await self._get_list_entries_page(list_short_id, 0, filter)
+        entries = page["listEntries"] or []
+        if page["countData"]["filteredTotal"] > len(entries):
+            _LOGGER.debug(
+                "List %s has %s recently completed entries, loaded %s",
+                list_short_id,
+                page["countData"]["filteredTotal"],
+                len(entries),
+            )
+        return entries
 
     async def _get_list_entries_page(
         self, list_short_id: str, skip: int, filter: dict
