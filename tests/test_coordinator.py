@@ -1,5 +1,6 @@
 """Tests for the Zenkit coordinator."""
 
+import logging
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -10,10 +11,14 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from custom_components.zenkit.const import CONF_LIST_TYPES, DOMAIN
 from custom_components.zenkit.coordinator import (
+    UpdateFailedUnreachable,
     ZenkitDataUpdateCoordinator,
     device_info_dict,
 )
-from custom_components.zenkit.exceptions import UpdateFailedException
+from custom_components.zenkit.exceptions import (
+    CannotConnectException,
+    UpdateFailedException,
+)
 
 LISTS = [{"shortId": "a", "name": "A"}, {"shortId": "b", "name": "B"}]
 USER = {
@@ -86,6 +91,45 @@ async def test_all_lists_failing_fails_update(coordinator, entries):
     with pytest.raises(UpdateFailed):
         await coordinator._async_update_data()
     assert coordinator.failed_lists == {"a", "b"}
+
+
+async def test_all_lists_failing_with_other_errors_is_not_unreachable(
+    coordinator, entries
+):
+    entries["a"] = CannotConnectException("down")
+    entries["b"] = UpdateFailedException("HTTP 500")
+
+    with pytest.raises(UpdateFailed) as error:
+        await coordinator._async_update_data()
+
+    assert type(error.value) is UpdateFailed
+
+
+@pytest.mark.parametrize("error", [CannotConnectException("down"), TimeoutError()])
+async def test_unreachable_zenkit_fails_update_as_unreachable(
+    coordinator, entries, error
+):
+    entries["a"] = entries["b"] = error
+
+    with pytest.raises(UpdateFailedUnreachable):
+        await coordinator._async_update_data()
+    assert coordinator.failed_lists == {"a", "b"}
+
+
+@pytest.mark.skipif(
+    UpdateFailedUnreachable is UpdateFailed,
+    reason="Home Assistant before 2026.12 logs it at error level",
+)
+async def test_unreachable_zenkit_is_logged_at_info_level(
+    hass, coordinator, entries, caplog
+):
+    coordinator.async_set_updated_data(await coordinator._async_update_data())
+    entries["a"] = entries["b"] = CannotConnectException("down")
+
+    await coordinator.async_refresh()
+
+    assert not coordinator.last_update_success
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
 
 
 async def test_refresh_list_fetches_only_that_list(coordinator, entries):
@@ -366,6 +410,13 @@ async def test_first_failed_list_fetch_fails_update(coordinator):
     coordinator.zk.get_lists.side_effect = UpdateFailedException("down")
 
     with pytest.raises(UpdateFailed):
+        await coordinator._async_update_data()
+
+
+async def test_first_list_fetch_unreachable_fails_update_as_unreachable(coordinator):
+    coordinator.zk.get_lists.side_effect = CannotConnectException("down")
+
+    with pytest.raises(UpdateFailedUnreachable):
         await coordinator._async_update_data()
 
 

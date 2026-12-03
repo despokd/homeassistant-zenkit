@@ -376,6 +376,22 @@ async def test_get_list_entries_retries_connection_error(api, no_sleep, error):
     assert await api.zenkit().get_list_entries("list") == [{"id": 1}]
 
 
+async def test_get_list_entries_unreachable_after_retries(api, no_sleep):
+    api.post = [Reply(exc=aiohttp.ClientConnectionError("reset"))]
+
+    with pytest.raises(CannotConnectException):
+        await api.zenkit().get_list_entries("list")
+
+    assert len(api.calls("POST")) == 3
+
+
+async def test_get_lists_unreachable(api):
+    api.get = [Reply(exc=TimeoutError())]
+
+    with pytest.raises(CannotConnectException):
+        await api.zenkit().get_lists()
+
+
 def _filter(api):
     return api.calls("POST")[-1][1]["filter"]
 
