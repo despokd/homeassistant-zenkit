@@ -12,6 +12,12 @@ from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+try:
+    from homeassistant.helpers.update_coordinator import UpdateFailedUnreachable
+except ImportError:
+    # Home Assistant before 2026.12 logs it at error level like any UpdateFailed
+    UpdateFailedUnreachable = UpdateFailed
+
 from .const import (
     CONF_LIST_TYPES,
     DOMAIN,
@@ -21,13 +27,18 @@ from .const import (
     ZENKIT_URL,
 )
 from .api import Zenkit
-from .exceptions import RateLimitedException
+from .exceptions import CannotConnectException, RateLimitedException
 
 _LOGGER = logging.getLogger(__name__)
 # Device model translation keys by list resourceType, others are "list"
 LIST_MODELS = {"taskList": "task_list", "project": "project", "database": "database"}
 
 type ZenkitConfigEntry = ConfigEntry[ZenkitDataUpdateCoordinator]
+
+
+def is_unreachable(error: BaseException) -> bool:
+    """Whether an error means Zenkit could not be reached, not that it refused."""
+    return isinstance(error, (CannotConnectException, TimeoutError))
 
 
 def device_info_dict(info: DeviceInfo) -> dict[str, Any]:
@@ -88,6 +99,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         await self._async_fetch_lists()
 
         lists_entries = dict()
+        errors: list[Exception] = []
         for list in self.lists:
             list_shortId = list["shortId"]
             if list_shortId not in self.zk.elements:
@@ -102,18 +114,21 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
                     )
             # A failing list only makes its own entity unavailable
             try:
-                entries = await self._async_fetch_entries(
-                    list_shortId, list["name"], raise_rate_limit=True
+                lists_entries[list_shortId] = await self._async_get_entries(
+                    list_shortId, list["name"]
                 )
             except RateLimitedException as error:
                 # The limit is per account, the other lists would fail as well
                 raise UpdateFailed(
                     "Rate limited by Zenkit", retry_after=error.retry_after
                 ) from error
-            if entries is not None:
-                lists_entries[list_shortId] = entries
+            except Exception as error:
+                errors.append(error)
 
         if self.lists and not lists_entries:
+            if all(is_unreachable(error) for error in errors):
+                # Logged at info level, e.g. while the network is down
+                raise UpdateFailedUnreachable("Zenkit is unreachable") from errors[-1]
             raise UpdateFailed("Failed to fetch entries of all lists")
 
         if (
@@ -155,6 +170,8 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         try:
             lists = await self.zk.get_lists()
         except Exception as error:
+            if self._lists is None and is_unreachable(error):
+                raise UpdateFailedUnreachable("Zenkit is unreachable") from error
             if self._lists is None:
                 raise UpdateFailed("Failed to fetch lists") from error
             # Retried on the next poll
@@ -293,25 +310,29 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         await self.async_refresh()
 
     async def _async_fetch_entries(
-        self, list_short_id: str, name: str, raise_rate_limit: bool = False
+        self, list_short_id: str, name: str
     ) -> list[dict] | None:
-        """Fetch the entries of a list, None and marked as failed on error.
+        """Fetch the entries of a list, None and marked as failed on error."""
+        try:
+            return await self._async_get_entries(list_short_id, name)
+        except Exception:
+            return None
 
-        With `raise_rate_limit`, a RateLimitedException is raised instead.
-        """
+    async def _async_get_entries(self, list_short_id: str, name: str) -> list[dict]:
+        """Fetch the entries of a list, raises and marks it as failed on error."""
         try:
             entries = await self.zk.get_list_entries(list_short_id)
         except Exception as error:
-            _LOGGER.warning(
+            # An unreachable Zenkit is logged once by the coordinator, at info level
+            _LOGGER.log(
+                logging.INFO if is_unreachable(error) else logging.WARNING,
                 "Failed to fetch entries for list %s (%s): %s",
                 name,
                 list_short_id,
                 error,
             )
             self.failed_lists.add(list_short_id)
-            if raise_rate_limit and isinstance(error, RateLimitedException):
-                raise
-            return None
+            raise
         self.failed_lists.discard(list_short_id)
         _LOGGER.debug(
             "Fetched %s entries for list %s (%s)", len(entries), name, list_short_id

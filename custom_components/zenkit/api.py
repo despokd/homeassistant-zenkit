@@ -345,7 +345,10 @@ class Zenkit:
         """Get lists."""
         # https://base.zenkit.com/docs/api/workspaces/get-api-v1-users-me-workspaceswithlists
         url = f"{API_URL}/users/me/workspacesWithLists"
-        response = await self._request("GET", url)
+        try:
+            response = await self._request("GET", url)
+        except (aiohttp.ClientError, TimeoutError) as error:
+            raise CannotConnectException("Failed to fetch lists: %s" % error) from error
         workspaces = response.json()
         lists = []
         for workspace in workspaces:
@@ -392,15 +395,18 @@ class Zenkit:
         }
         for delay in (*RETRY_DELAYS, None):
             response = None
+            unreachable = False
             try:
                 response = await self._request("POST", url, json=data)
             except (aiohttp.ClientError, TimeoutError) as error:
-                _LOGGER.warning(
+                # Logged by the coordinator if the last attempt fails too
+                _LOGGER.debug(
                     "Failed to fetch entries of list %s at %s: %s",
                     list_short_id,
                     skip,
                     error,
                 )
+                unreachable = True
                 retry = True
             else:
                 if response.status == 200:
@@ -425,6 +431,9 @@ class Zenkit:
             raise RateLimitedException(
                 message, _retry_after_seconds(response.retry_after)
             )
+        if unreachable:
+            # The coordinator logs an unreachable Zenkit at info level
+            raise CannotConnectException(message)
         raise UpdateFailedException(message)
 
     async def get_list_entry(self, list_any_id: str, entry_id: str) -> dict:
