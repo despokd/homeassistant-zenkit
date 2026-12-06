@@ -20,24 +20,49 @@ from custom_components.zenkit.exceptions import (
 )
 
 USER = {"id": 906842, "username": "user"}
+LISTS = [
+    {"uuid": "b-uuid", "name": "groceries", "resourceType": "list"},
+    {"uuid": "a-uuid", "name": "Chores", "resourceType": "list"},
+    {"uuid": "p-uuid", "name": "Project", "resourceType": "project"},
+]
 
 
 @pytest.fixture
 def login():
     with (
         patch("custom_components.zenkit.config_flow.Zenkit.login") as login,
+        patch("custom_components.zenkit.config_flow.Zenkit.get_lists", return_value=[]),
         patch("custom_components.zenkit.async_setup_entry", return_value=True),
     ):
         login.return_value = USER
         yield login
 
 
-async def _submit(hass, **user_input):
+@pytest.fixture
+def get_lists(login):
+    with patch(
+        "custom_components.zenkit.config_flow.Zenkit.get_lists", return_value=LISTS
+    ) as get_lists:
+        yield get_lists
+
+
+async def _submit_key(hass):
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     return await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_TOKEN: "key", **user_input}
+        result["flow_id"], {CONF_TOKEN: "key"}
+    )
+
+
+async def _submit(hass, **list_types_input):
+    """Submit the key and the list types."""
+    result = await _submit_key(hass)
+    if result["type"] is not FlowResultType.FORM or result["errors"]:
+        return result
+    assert result["step_id"] == "list_types"
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], list_types_input
     )
 
 
@@ -79,10 +104,52 @@ async def test_same_account_aborts(hass, login):
 async def test_errors(hass, login, error, reason):
     login.side_effect = error
 
-    result = await _submit(hass)
+    result = await _submit_key(hass)
 
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": reason}
+
+
+async def test_setup_chooses_shopping_list(hass, get_lists):
+    result = await _submit(hass, **{CONF_LIST_TYPES: ["database"]})
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "shopping_list"
+    field = result["data_schema"].schema[CONF_SHOPPING_LIST]
+    # Lists of a type that isn't synced are left out
+    assert [option["label"] for option in field.config["options"]] == [
+        "Chores",
+        "groceries",
+    ]
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_SHOPPING_LIST: "b-uuid"}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {CONF_TOKEN: "key"}
+    assert result["options"] == {
+        CONF_LIST_TYPES: ["database"],
+        CONF_SHOPPING_LIST: "b-uuid",
+    }
+
+
+async def test_setup_shopping_list_can_stay_empty(hass, get_lists):
+    result = await _submit(hass)
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"] == {CONF_LIST_TYPES: ["project", "database"]}
+
+
+async def test_setup_skips_shopping_list_when_lists_fail(hass, get_lists):
+    get_lists.side_effect = CannotConnectException
+
+    result = await _submit(hass)
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["options"] == {CONF_LIST_TYPES: ["project", "database"]}
 
 
 async def test_options_choose_shopping_list(hass):

@@ -25,7 +25,7 @@ from homeassistant.helpers.selector import (
 
 from .api import Zenkit
 from .const import CONF_LIST_TYPES, CONF_SHOPPING_LIST, DOMAIN, OPTIONAL_LIST_TYPES
-from .coordinator import ZenkitConfigEntry
+from .coordinator import ZenkitConfigEntry, is_synced
 from .exceptions import CannotConnectException, CannotLoginException
 
 _LOGGER = logging.getLogger(__name__)
@@ -45,12 +45,23 @@ def _list_types_field(current: list[str]) -> dict:
     }
 
 
-STEP_USER_DATA_SCHEMA = vol.Schema(
-    {
-        vol.Required(CONF_TOKEN): str,
-        **_list_types_field(OPTIONAL_LIST_TYPES),
+def _shopping_list_field(lists: list[dict], current: str | None) -> dict:
+    """Choose the list for Assist's shopping list sentences, see assist.py."""
+    options = [
+        SelectOptionDict(value=zenkit_list["uuid"], label=zenkit_list["name"])
+        for zenkit_list in sorted(lists, key=lambda item: item["name"].casefold())
+    ]
+    return {
+        vol.Optional(
+            CONF_SHOPPING_LIST,
+            description={"suggested_value": current} if current else None,
+        ): SelectSelector(
+            SelectSelectorConfig(options=options, mode=SelectSelectorMode.DROPDOWN)
+        ),
     }
-)
+
+
+STEP_USER_DATA_SCHEMA = vol.Schema({vol.Required(CONF_TOKEN): str})
 
 
 class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -58,6 +69,14 @@ class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 2
     MINOR_VERSION = 2
+
+    def __init__(self) -> None:
+        """Keep the account between the steps."""
+        self._zk: Zenkit | None = None
+        self._title = ""
+        self._data: dict[str, Any] = {}
+        self._options: dict[str, Any] = {}
+        self._lists: list[dict] = []
 
     @staticmethod
     @callback
@@ -85,15 +104,10 @@ class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
                 # One entry per Zenkit account
                 await self.async_set_unique_id(str(user["id"]))
                 self._abort_if_unique_id_configured()
-                return self.async_create_entry(
-                    title=user.get("username", "Zenkit"),
-                    data={CONF_TOKEN: user_input[CONF_TOKEN]},
-                    options={
-                        CONF_LIST_TYPES: user_input.get(
-                            CONF_LIST_TYPES, OPTIONAL_LIST_TYPES
-                        )
-                    },
-                )
+                self._zk = zk
+                self._title = user.get("username", "Zenkit")
+                self._data = {CONF_TOKEN: user_input[CONF_TOKEN]}
+                return await self.async_step_list_types()
 
         return self.async_show_form(
             step_id="user", data_schema=STEP_USER_DATA_SCHEMA, errors=errors
@@ -138,6 +152,46 @@ class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=errors,
         )
 
+    async def async_step_list_types(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose whether projects and databases are synced."""
+        if user_input is None:
+            return self.async_show_form(
+                step_id="list_types",
+                data_schema=vol.Schema(_list_types_field(OPTIONAL_LIST_TYPES)),
+            )
+
+        list_types = user_input.get(CONF_LIST_TYPES, OPTIONAL_LIST_TYPES)
+        self._options = {CONF_LIST_TYPES: list_types}
+        assert self._zk is not None
+        try:
+            lists = await self._zk.get_lists()
+        except Exception as error:  # noqa: BLE001
+            # Optional, the options flow can choose it later
+            _LOGGER.warning("Failed to fetch lists: %s", error)
+            lists = []
+        self._lists = [
+            zenkit_list for zenkit_list in lists if is_synced(zenkit_list, list_types)
+        ]
+        return await self.async_step_shopping_list()
+
+    async def async_step_shopping_list(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Choose the list for Assist's shopping list sentences, skipped without lists."""
+        if user_input is not None or not self._lists:
+            return self.async_create_entry(
+                title=self._title,
+                data=self._data,
+                options={**self._options, **(user_input or {})},
+            )
+
+        return self.async_show_form(
+            step_id="shopping_list",
+            data_schema=vol.Schema(_shopping_list_field(self._lists, None)),
+        )
+
 
 class ZenkitOptionsFlow(OptionsFlowWithReload):
     """Choose the synced list types and the list for Assist, see assist.py."""
@@ -152,24 +206,12 @@ class ZenkitOptionsFlow(OptionsFlowWithReload):
         entry: ZenkitConfigEntry = self.config_entry
         coordinator = getattr(entry, "runtime_data", None)
         lists = coordinator.lists if coordinator is not None else []
-        options = [
-            SelectOptionDict(value=zenkit_list["uuid"], label=zenkit_list["name"])
-            for zenkit_list in sorted(lists, key=lambda item: item["name"].casefold())
-        ]
-        current = entry.options.get(CONF_SHOPPING_LIST)
         schema = vol.Schema(
             {
                 **_list_types_field(
                     entry.options.get(CONF_LIST_TYPES, OPTIONAL_LIST_TYPES)
                 ),
-                vol.Optional(
-                    CONF_SHOPPING_LIST,
-                    description={"suggested_value": current} if current else None,
-                ): SelectSelector(
-                    SelectSelectorConfig(
-                        options=options, mode=SelectSelectorMode.DROPDOWN
-                    )
-                ),
+                **_shopping_list_field(lists, entry.options.get(CONF_SHOPPING_LIST)),
             }
         )
         return self.async_show_form(step_id="init", data_schema=schema)

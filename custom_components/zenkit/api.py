@@ -2,6 +2,7 @@
 
 import asyncio
 import datetime
+import email.utils
 import json
 import logging
 import uuid
@@ -34,6 +35,7 @@ from .exceptions import (
     CannotConnectException,
     CannotLoginException,
     InvalidValueException,
+    RateLimitedException,
     UpdateFailedException,
 )
 
@@ -56,6 +58,7 @@ class _Response:
 
     status: int
     text: str
+    retry_after: str | None = None
 
     def json(self) -> Any:
         """Parse the body, raises ValueError if it is not JSON."""
@@ -77,6 +80,24 @@ def user_image_url(user: dict, size: int) -> str | None:
     if not user.get("isImagePreferred") or not user.get("imageLink"):
         return None
     return f"{API_URL}/files/{user['imageLink']}/convert?w={size}&h={size}"
+
+
+def _retry_after_seconds(value: str | None) -> float | None:
+    """Seconds of a `Retry-After` header (delay or HTTP date), None if missing."""
+    if not value:
+        return None
+    try:
+        return max(float(value), 0)
+    except ValueError:
+        pass
+    try:
+        date = email.utils.parsedate_to_datetime(value)
+    except (TypeError, ValueError):
+        return None
+    if date.tzinfo is None:
+        date = date.replace(tzinfo=datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    return max((date - now).total_seconds(), 0)
 
 
 def _is_retryable(response: _Response) -> bool:
@@ -251,7 +272,11 @@ class Zenkit:
             params=params,
             timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
         ) as response:
-            return _Response(response.status, await response.text())
+            return _Response(
+                response.status,
+                await response.text(),
+                response.headers.get("Retry-After"),
+            )
 
     async def login(self) -> dict:
         """Login to the Zenkit API, returns the current user."""
@@ -320,7 +345,10 @@ class Zenkit:
         """Get lists."""
         # https://base.zenkit.com/docs/api/workspaces/get-api-v1-users-me-workspaceswithlists
         url = f"{API_URL}/users/me/workspacesWithLists"
-        response = await self._request("GET", url)
+        try:
+            response = await self._request("GET", url)
+        except (aiohttp.ClientError, TimeoutError) as error:
+            raise CannotConnectException("Failed to fetch lists: %s" % error) from error
         if response.status == 401:
             raise CannotLoginException
         workspaces = response.json()
@@ -368,15 +396,19 @@ class Zenkit:
             "taskStyle": False,
         }
         for delay in (*RETRY_DELAYS, None):
+            response = None
+            unreachable = False
             try:
                 response = await self._request("POST", url, json=data)
             except (aiohttp.ClientError, TimeoutError) as error:
-                _LOGGER.warning(
+                # Logged by the coordinator if the last attempt fails too
+                _LOGGER.debug(
                     "Failed to fetch entries of list %s at %s: %s",
                     list_short_id,
                     skip,
                     error,
                 )
+                unreachable = True
                 retry = True
             else:
                 if response.status == 401:
@@ -398,9 +430,16 @@ class Zenkit:
                 break
             await asyncio.sleep(delay)
 
-        raise UpdateFailedException(
-            "Failed to fetch entries of list %s at %s" % (list_short_id, skip)
-        )
+        message = "Failed to fetch entries of list %s at %s" % (list_short_id, skip)
+        if response is not None and response.status == 429:
+            # The coordinator defers the next poll, see docs/zenkit/api-overview.md
+            raise RateLimitedException(
+                message, _retry_after_seconds(response.retry_after)
+            )
+        if unreachable:
+            # The coordinator logs an unreachable Zenkit at info level
+            raise CannotConnectException(message)
+        raise UpdateFailedException(message)
 
     async def get_list_entry(self, list_any_id: str, entry_id: str) -> dict:
         """Get list entry."""

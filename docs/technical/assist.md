@@ -11,7 +11,7 @@ Shopping List is the only built-in "default list": all other list intents need a
 
 ## Sentence triggers
 
-Sentence triggers (the conversation automation trigger) are matched before any intent (`async_recognize_sentence_trigger`). `assist.py` registers the Shopping List sentences as triggers with `get_agent_manager(hass).register_trigger(sentences, callback)` when a list is chosen in the options (`CONF_SHOPPING_LIST`, the list uuid). The callback returns the spoken answer; the triggers are removed on unload, and the options flow reloads the entry.
+Sentence triggers (the conversation automation trigger) are matched before any intent (`async_recognize_sentence_trigger`). `assist.py` registers the Shopping List sentences as triggers with `get_agent_manager(hass).register_trigger(sentences, callback)` when a list is chosen in the options (`CONF_SHOPPING_LIST`, the list uuid; set in the config flow's `shopping_list` step or the options flow). The callback returns the spoken answer; the triggers are removed on unload, and the options flow reloads the entry.
 
 - `get_agent_manager` is not in the public `__all__` of `conversation`, but its `register_trigger` is what the conversation trigger platform uses. `helpers.trigger.async_initialize_triggers` with a `conversation` trigger would be public, but answers only through a `ScriptRunResult`.
 - The callback calls the `todo.get_items`, `todo.add_item` and `todo.update_item` actions on the entity found by unique id (`<entry_id>_<list uuid>`), so it writes like the UI does and survives renamed entity ids.

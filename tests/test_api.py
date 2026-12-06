@@ -14,10 +14,11 @@ from pytest_homeassistant.test_util.aiohttp import (
     AiohttpClientMockResponse,
 )
 
-from custom_components.zenkit.api import Zenkit, user_image_url
+from custom_components.zenkit.api import Zenkit, _retry_after_seconds, user_image_url
 from custom_components.zenkit.exceptions import (
     CannotConnectException,
     CannotLoginException,
+    RateLimitedException,
     UpdateFailedException,
 )
 
@@ -68,6 +69,7 @@ class Reply:
     status: int = 200
     text: str | None = None
     exc: Exception | None = None
+    headers: dict | None = None
 
 
 def _response(json, status_code=200):
@@ -107,6 +109,7 @@ class FakeApi:
             json=reply.json,
             text=reply.text,
             exc=reply.exc,
+            headers=reply.headers,
         )
 
     def calls(self, method: str) -> list[tuple[str, Any]]:
@@ -373,6 +376,48 @@ async def test_get_lists_rejected_key(api):
         await api.zenkit().get_lists()
 
 
+@pytest.mark.parametrize(
+    ("headers", "retry_after"), [({"Retry-After": "120"}, 120), (None, None)]
+)
+async def test_get_list_entries_rate_limited_after_retries(
+    api, no_sleep, headers, retry_after
+):
+    api.post = [Reply(status=429, text="slow down", headers=headers)]
+
+    with pytest.raises(RateLimitedException) as error:
+        await api.zenkit().get_list_entries("list")
+
+    assert error.value.retry_after == retry_after
+    assert len(api.calls("POST")) == 3
+
+
+async def test_get_list_entries_rate_limit_then_success(api, no_sleep):
+    api.post = [
+        Reply(status=429, text="slow down", headers={"Retry-After": "1"}),
+        _page([{"id": 1}], 1),
+    ]
+
+    assert await api.zenkit().get_list_entries("list") == [{"id": 1}]
+
+
+@pytest.mark.parametrize(
+    ("value", "seconds"),
+    [
+        ("30", 30),
+        ("-5", 0),
+        ("Wed, 02 Dec 2026 10:01:30 GMT", 90),
+        ("Wed, 02 Dec 2026 09:00:00 GMT", 0),
+        ("soon", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_retry_after_seconds(freezer, value, seconds):
+    freezer.move_to("2026-12-02T10:00:00Z")
+
+    assert _retry_after_seconds(value) == seconds
+
+
 async def test_get_list_entries_client_error_is_not_retried(api, no_sleep):
     api.post = [_error_response(404, "not found")]
 
@@ -390,6 +435,22 @@ async def test_get_list_entries_retries_connection_error(api, no_sleep, error):
     api.post = [Reply(exc=error), _page([{"id": 1}], 1)]
 
     assert await api.zenkit().get_list_entries("list") == [{"id": 1}]
+
+
+async def test_get_list_entries_unreachable_after_retries(api, no_sleep):
+    api.post = [Reply(exc=aiohttp.ClientConnectionError("reset"))]
+
+    with pytest.raises(CannotConnectException):
+        await api.zenkit().get_list_entries("list")
+
+    assert len(api.calls("POST")) == 3
+
+
+async def test_get_lists_unreachable(api):
+    api.get = [Reply(exc=TimeoutError())]
+
+    with pytest.raises(CannotConnectException):
+        await api.zenkit().get_lists()
 
 
 def _filter(api):

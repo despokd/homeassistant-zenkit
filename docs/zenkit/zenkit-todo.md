@@ -73,7 +73,7 @@ Every entry has top-level `created_at`, `updated_at` and `deprecated_at` (ISO 86
 
 The body is validated strictly: unknown properties are rejected with `400` (`C21`, `Property '…' is not allowed`). There is no sort option (`orderBy`, `sortBy`, `sort`, `order`, `sortDirection` and `sortElementId` were all rejected, at the top level and inside `filter`, 2026-12-02), entries always come in [entry order](#entry-order).
 
-Observed 2026-10-25 on a list with 1383 entries (14 pages): 42 pages fetched back to back all returned 200 in 0.12–0.25 s, with no rate-limit or `Retry-After` headers. A page occasionally fails with a body that isn't JSON (seen once in HA, not reproducible), so error bodies must not be parsed as JSON. The rate limits themselves are undocumented in a readable form (#6).
+Observed 2026-10-25 on a list with 1383 entries (14 pages): 42 pages fetched back to back all returned 200 in 0.12–0.25 s, with no rate-limit or `Retry-After` headers. A page occasionally fails with a body that isn't JSON (seen once in HA, not reproducible), so error bodies must not be parsed as JSON. The rate limits themselves are undocumented in a readable form (#6). If Zenkit answers `429` and sends a `Retry-After` header (seconds or an HTTP date), the integration waits that long before its next poll; without the header it polls at the normal interval (#96). Whether Zenkit sends it on a `429` hasn't been observed yet.
 
 ### Filtering entries
 
