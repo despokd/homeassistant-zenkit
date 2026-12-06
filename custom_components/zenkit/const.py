@@ -7,8 +7,8 @@ UPDATE_INTERVAL = 60
 # Seconds between fetches of the account data, it rarely changes
 USER_UPDATE_INTERVAL = 3600
 ENTRIES_LIMIT = 100
-# Days completed items stay in the to-do list, at most ENTRIES_LIMIT per list
-COMPLETED_DAYS = 7
+# Seconds between fetches of the recently completed entries, also after a write
+COMPLETED_UPDATE_INTERVAL = 300
 # Seconds to wait before retrying a failed page of entries
 RETRY_DELAYS = (1, 3)
 # Seconds a request may take in total, so a stalled server fails it
@@ -24,3 +24,6 @@ CONF_SHOPPING_LIST = "shopping_list"
 # Other types, also unknown ones, are always synced
 CONF_LIST_TYPES = "list_types"
 OPTIONAL_LIST_TYPES = ["project", "database"]
+# Option: days completed entries are shown for, 0 (default) shows none.
+# At most ENTRIES_LIMIT per list, see docs/user/configuration.md
+CONF_COMPLETED_DAYS = "completed_days"

@@ -9,6 +9,7 @@ Go to Configuration -> Integrations and click on "add integration". Then search 
 - __token__: Your API Key from Your Account > Integrations > API Key
 - __Also sync__ (second step): whether __Projects__ and __Databases__ are synced (both by default). All other list types are always synced. Change it later in Settings > Devices & services > Zenkit > ⚙ (Configure)
 - __Shopping list for Assist__ (third step): see [Assist shopping list](#assist-shopping-list). Skipped when the lists can't be loaded
+- __Show completed items (days)__ (only in Settings > Devices & services > Zenkit > ⚙ (Configure)): see [Completed items](#completed-items). `0` (default) shows none
 
 ### Revoked API key
 
@@ -54,11 +55,14 @@ Example template: `{{ state_attr('todo.groceries', 'folder_path') | join(' / ') 
 
 ### Completed items
 
-Completing an item sets the list's done status in Zenkit, and the item moves to the completed section of the to-do card. Items completed in the last 7 days are shown there, most recent first, with the time they were completed. Uncheck one to reopen it; older completed items can be reopened in Zenkit.
+Completing an item sets the list's done status in Zenkit. By default the item then disappears from Home Assistant, and completed items aren't loaded at all; reopen them in Zenkit.
 
-- Zenkit has no completion time, so the time shown is the item's last change in Zenkit. That is the completion for almost all items, but if an item is edited after it was completed (e.g. its checklist), the time moves, and an old item edited again shows up for another 7 days.
-- At most 100 completed items per list are shown; on a list with more in the last 7 days, some of them are left out.
-- **"Clear checked items" in the to-do card deletes the completed items in Zenkit**, as deleting any item does (Zenkit moves them to its trash). Only the shown ones, completed in the last 7 days, are deleted.
+To see recently completed items, set __Show completed items (days)__ in Settings > Devices & services > Zenkit > ⚙ (Configure), e.g. to `7`. Items completed in that many days then show in the completed section of the to-do card, most recent first, with the time they were completed. Uncheck one to reopen it; older completed items can be reopened in Zenkit. Saving the option reloads the integration.
+
+- They are fetched every 5 minutes, and right away after a change from Home Assistant or the refresh button. Items completed in Zenkit can take up to 5 minutes to show up.
+- Zenkit has no completion time, so the time shown is the item's last change in Zenkit. That is the completion for almost all items, but if an item is edited after it was completed (e.g. its checklist), the time moves, and an old item edited again shows up for that many days again.
+- At most 100 completed items per list are shown; on a list with more in that time, some of them are left out.
+- **"Clear checked items" in the to-do card deletes the completed items in Zenkit**, as deleting any item does (Zenkit moves them to its trash). Only the shown ones are deleted.
 - Only lists with a status field show completed items. Sensors, the calendar and the entity state count and show open items only.
 
 ### Item order

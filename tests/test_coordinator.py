@@ -11,7 +11,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.device_registry import DeviceEntryType
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from custom_components.zenkit.const import CONF_LIST_TYPES, DOMAIN
+from custom_components.zenkit.const import CONF_COMPLETED_DAYS, CONF_LIST_TYPES, DOMAIN
 from custom_components.zenkit.coordinator import (
     UpdateFailedUnreachable,
     ZenkitDataUpdateCoordinator,
@@ -533,7 +533,13 @@ def test_get_list(coordinator):
 
 @pytest.fixture
 def completed(coordinator):
-    """Recently completed entries per list, an exception makes that fetch fail."""
+    """Recently completed entries per list, shown for 7 days by the option.
+
+    An exception makes that fetch fail.
+    """
+    coordinator.config_entry = MockConfigEntry(
+        domain=DOMAIN, entry_id="entry", options={CONF_COMPLETED_DAYS: 7}
+    )
     completed = {"a": [{"uuid": "a9"}], "b": []}
 
     async def get_completed_entries(short_id, since):
@@ -563,10 +569,11 @@ async def test_update_fetches_completed_entries_of_last_days(
 
 
 async def test_failed_completed_entries_keep_last_and_list_available(
-    coordinator, completed, caplog
+    coordinator, completed, caplog, freezer
 ):
     await coordinator._async_update_data()
     completed["a"] = UpdateFailedException("down")
+    freezer.tick(300)
 
     data = await coordinator._async_update_data()
 
@@ -626,3 +633,34 @@ async def test_removed_list_drops_completed_entries(
     await coordinator._async_update_data()
 
     assert coordinator.completed_entries == {"b": []}
+
+
+async def test_completed_entries_are_not_fetched_without_option(coordinator, entries):
+    coordinator.async_set_updated_data(await coordinator._async_update_data())
+    await coordinator.async_refresh_list("a")
+
+    coordinator.zk.get_completed_entries.assert_not_awaited()
+    assert coordinator.completed_entries == {}
+
+
+async def test_completed_entries_are_fetched_every_five_minutes(
+    coordinator, completed, freezer
+):
+    await coordinator._async_update_data()
+    freezer.tick(299)
+    await coordinator._async_update_data()
+    assert coordinator.zk.get_completed_entries.await_count == 2
+
+    freezer.tick(1)
+    await coordinator._async_update_data()
+
+    assert coordinator.zk.get_completed_entries.await_count == 4
+
+
+async def test_force_refresh_fetches_completed_entries(coordinator, completed):
+    coordinator.zk.get_list_elements = AsyncMock()
+    await coordinator._async_update_data()
+
+    await coordinator.async_force_refresh()
+
+    assert coordinator.zk.get_completed_entries.await_count == 4

@@ -388,7 +388,9 @@ class ZenkitTodoListEntity(
 
     @property
     def _completed_entries(self) -> list[dict]:
-        """Entries completed in the last COMPLETED_DAYS, most recent first."""
+        """Recently completed entries, most recent first, none without the option."""
+        if not self.coordinator.completed_days:
+            return []
         return sorted(
             self.coordinator.completed_entries.get(self.list_short_id, []),
             key=lambda entry: entry.get("updated_at") or "",

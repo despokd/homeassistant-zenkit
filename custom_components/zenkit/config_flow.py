@@ -17,6 +17,9 @@ from homeassistant.const import CONF_TOKEN
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -24,7 +27,13 @@ from homeassistant.helpers.selector import (
 )
 
 from .api import Zenkit
-from .const import CONF_LIST_TYPES, CONF_SHOPPING_LIST, DOMAIN, OPTIONAL_LIST_TYPES
+from .const import (
+    CONF_COMPLETED_DAYS,
+    CONF_LIST_TYPES,
+    CONF_SHOPPING_LIST,
+    DOMAIN,
+    OPTIONAL_LIST_TYPES,
+)
 from .coordinator import ZenkitConfigEntry, is_synced
 from .exceptions import CannotConnectException, CannotLoginException
 
@@ -192,14 +201,18 @@ class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class ZenkitOptionsFlow(OptionsFlowWithReload):
-    """Choose the synced list types and the list for Assist, see assist.py."""
+    """Choose the synced list types, completed items and the list for Assist."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Show the lists of the account."""
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            # The number selector returns a float
+            days = int(user_input.get(CONF_COMPLETED_DAYS) or 0)
+            return self.async_create_entry(
+                data={**user_input, CONF_COMPLETED_DAYS: days}
+            )
 
         entry: ZenkitConfigEntry = self.config_entry
         coordinator = getattr(entry, "runtime_data", None)
@@ -208,6 +221,14 @@ class ZenkitOptionsFlow(OptionsFlowWithReload):
             {
                 **_list_types_field(
                     entry.options.get(CONF_LIST_TYPES, OPTIONAL_LIST_TYPES)
+                ),
+                vol.Optional(
+                    CONF_COMPLETED_DAYS,
+                    default=entry.options.get(CONF_COMPLETED_DAYS, 0),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0, max=365, step=1, mode=NumberSelectorMode.BOX
+                    )
                 ),
                 **_shopping_list_field(lists, entry.options.get(CONF_SHOPPING_LIST)),
             }

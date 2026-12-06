@@ -125,7 +125,7 @@ actions:
 
 - Data is polled every 60 seconds, the lists themselves every hour. Press the refresh button for an immediate update.
 - Name, completed state, description and due date of items can be changed from the to-do entity. Status, labels and assignees can be changed with `zenkit.update_entry`. Checklists can only be set when creating an item with `zenkit.create_entry`.
-- Items completed in the last 7 days are shown in the card's completed section (up to 100 per list). "Clear checked items" in the card deletes them in Zenkit too.
+- Completed items are hidden by default. The option __Show completed items (days)__ shows those completed in the last days in the card's completed section (up to 100 per list); "Clear checked items" in the card then deletes them in Zenkit too.
 - Lists without a status field show their items in a separate section with an indeterminate checkbox, and can't be completed.
 
 ## Documentation and help

@@ -20,7 +20,8 @@ except ImportError:
     UpdateFailedUnreachable = UpdateFailed
 
 from .const import (
-    COMPLETED_DAYS,
+    COMPLETED_UPDATE_INTERVAL,
+    CONF_COMPLETED_DAYS,
     CONF_LIST_TYPES,
     DOMAIN,
     OPTIONAL_LIST_TYPES,
@@ -103,9 +104,12 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         self._lists_updated: datetime | None = None
         # Short ids of lists whose last fetch failed, their entities are unavailable
         self.failed_lists: set[str] = set()
-        # Entries completed in the last COMPLETED_DAYS per list short id, kept
-        # apart from the open entries in data, which sensors and calendar use
+        # Entries completed in the last completed_days per list short id, kept
+        # apart from the open entries in data, which sensors and calendar use.
+        # Only with the option, fetched every COMPLETED_UPDATE_INTERVAL and after
+        # a write to the list
         self.completed_entries: dict[str, list[dict]] = {}
+        self._completed_updated: datetime | None = None
         # The account of the API key and its organization, from login, refreshed
         # every USER_UPDATE_INTERVAL, the first update fetches the organization
         self.user = user
@@ -122,6 +126,11 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
 
         lists_entries = dict()
         errors: list[Exception] = []
+        fetch_completed = self.completed_days > 0 and (
+            self._completed_updated is None
+            or dt_util.utcnow() - self._completed_updated
+            >= timedelta(seconds=COMPLETED_UPDATE_INTERVAL)
+        )
         for list in self.lists:
             list_shortId = list["shortId"]
             if list_shortId not in self.zk.elements:
@@ -139,7 +148,8 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
                 lists_entries[list_shortId] = await self._async_get_entries(
                     list_shortId, list["name"]
                 )
-                await self._async_fetch_completed(list_shortId, list["name"])
+                if fetch_completed:
+                    await self._async_fetch_completed(list_shortId, list["name"])
             except CannotLoginException as error:
                 # The API key was revoked, Home Assistant starts the reauth flow
                 raise auth_failed() from error
@@ -156,6 +166,8 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
                 # Logged at info level, e.g. while the network is down
                 raise UpdateFailedUnreachable("Zenkit is unreachable") from errors[-1]
             raise UpdateFailed("Failed to fetch entries of all lists")
+        if fetch_completed:
+            self._completed_updated = dt_util.utcnow()
 
         if (
             self._account_updated is None
@@ -223,6 +235,12 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         """Projects and databases only if chosen in the options, other types always."""
         options = self.config_entry.options if self.config_entry else {}
         return is_synced(zenkit_list, options.get(CONF_LIST_TYPES, OPTIONAL_LIST_TYPES))
+
+    @property
+    def completed_days(self) -> int:
+        """Days completed entries are shown for, 0 if they are not shown."""
+        options = self.config_entry.options if self.config_entry else {}
+        return int(options.get(CONF_COMPLETED_DAYS) or 0)
 
     @property
     def lists(self) -> list[dict]:
@@ -322,7 +340,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         """Fetch the entries of one list, e.g. after a write to it."""
         name = (self.get_list(list_short_id) or {}).get("name", list_short_id)
         entries = await self._async_fetch_entries(list_short_id, name)
-        if entries is not None:
+        if entries is not None and self.completed_days > 0:
             try:
                 await self._async_fetch_completed(list_short_id, name)
             except (CannotLoginException, RateLimitedException) as error:
@@ -347,6 +365,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         self.zk.elements.clear()
         self._lists_updated = None
         self._account_updated = None
+        self._completed_updated = None
         await self.async_refresh()
 
     async def _async_fetch_entries(
@@ -398,7 +417,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
 
         A rejected API key and a rate limit are raised, as for the open entries.
         """
-        since = dt_util.utcnow() - timedelta(days=COMPLETED_DAYS)
+        since = dt_util.utcnow() - timedelta(days=self.completed_days)
         try:
             entries = await self.zk.get_completed_entries(list_short_id, since)
         except (CannotLoginException, RateLimitedException):

@@ -62,6 +62,7 @@ def entity():
     coordinator.async_refresh_list = AsyncMock()
     coordinator.failed_lists = set()
     coordinator.completed_entries = {}
+    coordinator.completed_days = 0
     # Removed lists keep their last known name and attributes
     coordinator.get_list.return_value = None
     return ZenkitTodoListEntity(coordinator, "1", "list", "list-uuid", "List")
@@ -664,6 +665,7 @@ def _completed(uid, updated_at, **fields):
 @pytest.fixture
 def entity_with_completed(entity_with_fields):
     """Todo entity with one open and two recently completed entries."""
+    entity_with_fields.coordinator.completed_days = 7
     entity_with_fields.coordinator.completed_entries = {
         "list": [
             _completed("done-1", "2026-12-01T08:00:00.000Z"),
@@ -744,3 +746,9 @@ async def test_update_entry_finds_recently_completed_item_by_uid(
     entity_with_completed.coordinator.zk.update_entry.assert_awaited_once_with(
         "list", "done-1", labels=["a"]
     )
+
+
+def test_completed_items_are_hidden_without_option(entity_with_completed):
+    entity_with_completed.coordinator.completed_days = 0
+
+    assert [item.uid for item in _items(entity_with_completed)] == ["entry-uuid"]

@@ -21,7 +21,7 @@ Zenkit lists have user-defined fields, keyed `<elementUuid>_<type>`. Fields are 
 
 Items keep the order of the API response, which is ascending by the entry's top-level `sortOrder` ([Entry order](../zenkit/zenkit-todo.md#entry-order)). `async_move_todo_item` (`MOVE_TODO_ITEM`) sends the numeric `id` of `previous_uid` from the coordinator data or the recently completed entries as anchor, `null` for the top; a `previous_uid` not in either raises `item_not_found`. Hidden completed entries keep their `sortOrder`, so they may end up on either side of a moved item.
 
-Completed items come from `coordinator.completed_entries`, the entries completed in the last `COMPLETED_DAYS` (7) days ([Data flow](data-flow.md)). The entity lists them after the open items, sorted by `updated_at`, newest first, with `status=completed` and `completed` = `updated_at`. Zenkit has no completion time; `updated_at` equals the status change unless the entry was edited afterwards ([Activities](../zenkit/api-overview.md#activities)). An entry that is in both the open and the completed entries (completed between the two requests) is shown once, as open. The open entries hold no completed ones once a list's elements are known ([Filtering entries](../zenkit/zenkit-todo.md#filtering-entries)); until then, and as a safety net, the entities, sensors and calendar skip completed entries there. HA's "Clear checked items" (`todo.remove_completed_items`) deletes the shown completed items like any delete.
+Completed items come from `coordinator.completed_entries`, the entries completed in the last `completed_days` days of the option; with `0` (default) none are shown ([Data flow](data-flow.md)). The entity lists them after the open items, sorted by `updated_at`, newest first, with `status=completed` and `completed` = `updated_at`. Zenkit has no completion time; `updated_at` equals the status change unless the entry was edited afterwards ([Activities](../zenkit/api-overview.md#activities)). An entry that is in both the open and the completed entries (completed between the two requests) is shown once, as open. The open entries hold no completed ones once a list's elements are known ([Filtering entries](../zenkit/zenkit-todo.md#filtering-entries)); until then, and as a safety net, the entities, sensors and calendar skip completed entries there. HA's "Clear checked items" (`todo.remove_completed_items`) deletes the shown completed items like any delete.
 
 ## Lists without a status field
 
@@ -46,4 +46,4 @@ item_details:
       - {name: Checklist, checked: 1, total: 4}
 ```
 
-Referenced uids may be completed items older than 7 days, which are not in the todo list.
+Referenced uids may be completed items that aren't shown, which are not in the todo list.
