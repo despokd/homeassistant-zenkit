@@ -27,7 +27,7 @@ from .const import (
     ZENKIT_URL,
 )
 from .api import Zenkit
-from .exceptions import CannotConnectException
+from .exceptions import CannotConnectException, RateLimitedException
 
 _LOGGER = logging.getLogger(__name__)
 # Device model translation keys by list resourceType, others are "list"
@@ -123,6 +123,11 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
                 lists_entries[list_shortId] = await self._async_get_entries(
                     list_shortId, list["name"]
                 )
+            except RateLimitedException as error:
+                # The limit is per account, the other lists would fail as well
+                raise UpdateFailed(
+                    "Rate limited by Zenkit", retry_after=error.retry_after
+                ) from error
             except Exception as error:
                 errors.append(error)
 

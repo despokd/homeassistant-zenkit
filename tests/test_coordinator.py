@@ -4,7 +4,7 @@ import logging
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from homeassistant.helpers.device_registry import DeviceEntryType
 from homeassistant.helpers.update_coordinator import UpdateFailed
@@ -17,6 +17,7 @@ from custom_components.zenkit.coordinator import (
 )
 from custom_components.zenkit.exceptions import (
     CannotConnectException,
+    RateLimitedException,
     UpdateFailedException,
 )
 
@@ -91,6 +92,51 @@ async def test_all_lists_failing_fails_update(coordinator, entries):
     with pytest.raises(UpdateFailed):
         await coordinator._async_update_data()
     assert coordinator.failed_lists == {"a", "b"}
+
+
+@pytest.mark.parametrize("retry_after", [120, None])
+async def test_rate_limit_defers_next_poll(coordinator, entries, retry_after):
+    entries["a"] = RateLimitedException("429", retry_after)
+
+    with pytest.raises(UpdateFailed) as error:
+        await coordinator._async_update_data()
+
+    assert error.value.retry_after == retry_after
+    # The other lists are not fetched while rate limited
+    coordinator.zk.get_list_entries.assert_awaited_once_with("a")
+    assert coordinator.failed_lists == {"a"}
+
+
+async def test_rate_limit_skips_polls_until_retry_after(
+    hass, coordinator, entries, freezer
+):
+    unsub = coordinator.async_add_listener(lambda: None)
+    entries["a"] = RateLimitedException("429", 600)
+    await coordinator.async_refresh()
+    entries["a"] = [{"uuid": "a1"}]
+    coordinator.zk.get_list_entries.reset_mock()
+
+    freezer.tick(120)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    coordinator.zk.get_list_entries.assert_not_awaited()
+
+    freezer.tick(600)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert coordinator.zk.get_list_entries.await_count == 2
+    assert coordinator.last_update_success
+    unsub()
+
+
+async def test_rate_limit_on_refresh_list_marks_only_that_list(coordinator, entries):
+    coordinator.async_set_updated_data(await coordinator._async_update_data())
+    entries["a"] = RateLimitedException("429", 600)
+
+    await coordinator.async_refresh_list("a")
+
+    assert coordinator.data == {"b": [{"uuid": "b1"}]}
+    assert coordinator.last_update_success
 
 
 async def test_all_lists_failing_with_other_errors_is_not_unreachable(
