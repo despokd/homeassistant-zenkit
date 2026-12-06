@@ -41,7 +41,7 @@ LIST_MODELS = {"taskList": "task_list", "project": "project", "database": "datab
 type ZenkitConfigEntry = ConfigEntry[ZenkitDataUpdateCoordinator]
 
 
-def _auth_failed() -> ConfigEntryAuthFailed:
+def auth_failed() -> ConfigEntryAuthFailed:
     """The error that makes Home Assistant start the reauth flow."""
     return ConfigEntryAuthFailed(
         translation_domain=DOMAIN, translation_key="invalid_auth"
@@ -137,7 +137,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
                 )
             except CannotLoginException as error:
                 # The API key was revoked, Home Assistant starts the reauth flow
-                raise _auth_failed() from error
+                raise auth_failed() from error
             except RateLimitedException as error:
                 # The limit is per account, the other lists would fail as well
                 raise UpdateFailed(
@@ -171,7 +171,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
                 organization_id
             )
         except CannotLoginException as error:
-            raise _auth_failed() from error
+            raise auth_failed() from error
         except Exception as error:
             _LOGGER.warning("Failed to fetch account data: %s", error)
             return
@@ -193,7 +193,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         try:
             lists = await self.zk.get_lists()
         except CannotLoginException as error:
-            raise _auth_failed() from error
+            raise auth_failed() from error
         except Exception as error:
             if self._lists is None and is_unreachable(error):
                 raise UpdateFailedUnreachable("Zenkit is unreachable") from error
@@ -338,20 +338,26 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         """Fetch the entries of a list, None and marked as failed on error."""
         try:
             return await self._async_get_entries(list_short_id, name)
-        except Exception:
-            return None
-
-    async def _async_get_entries(self, list_short_id: str, name: str) -> list[dict]:
-        """Fetch the entries of a list, raises and marks it as failed on error."""
-        try:
-            entries = await self.zk.get_list_entries(list_short_id)
         except CannotLoginException:
+            # While polling the coordinator starts the reauth flow instead
             _LOGGER.warning(
                 "Failed to fetch entries for list %s (%s): API key rejected",
                 name,
                 list_short_id,
             )
             self.failed_lists.add(list_short_id)
+            return None
+        except Exception:
+            return None
+
+    async def _async_get_entries(self, list_short_id: str, name: str) -> list[dict]:
+        """Fetch the entries of a list, raises and marks it as failed on error.
+
+        A rejected API key is raised as is, the caller decides how to handle it.
+        """
+        try:
+            entries = await self.zk.get_list_entries(list_short_id)
+        except CannotLoginException:
             raise
         except Exception as error:
             # An unreachable Zenkit is logged once by the coordinator, at info level

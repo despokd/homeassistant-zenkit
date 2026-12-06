@@ -7,7 +7,7 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_TOKEN, Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
@@ -24,6 +24,7 @@ from .exceptions import CannotConnectException, CannotLoginException
 from .coordinator import (
     ZenkitConfigEntry,
     ZenkitDataUpdateCoordinator,
+    auth_failed,
     device_info_dict,
 )
 from .services import async_setup_services
@@ -55,15 +56,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZenkitConfigEntry) -> No
         user = await zk.login()
     except CannotLoginException as error:
         # Starts the reauth flow, see config_flow.async_step_reauth
-        raise ConfigEntryAuthFailed(
-            translation_domain=DOMAIN, translation_key="invalid_auth"
-        ) from error
-    except (TimeoutError, CannotConnectException) as error:
-        raise ConfigEntryNotReady(
-            translation_domain=DOMAIN, translation_key="cannot_connect"
-        ) from error
+        raise auth_failed() from error
     except Exception as error:
-        _LOGGER.exception("Unexpected error connecting to Zenkit api")
+        if not isinstance(error, (TimeoutError, CannotConnectException)):
+            _LOGGER.exception("Unexpected error connecting to Zenkit api")
         raise ConfigEntryNotReady(
             translation_domain=DOMAIN, translation_key="cannot_connect"
         ) from error

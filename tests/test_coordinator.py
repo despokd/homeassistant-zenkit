@@ -103,6 +103,17 @@ async def test_rejected_key_on_entries_fails_auth(coordinator, entries):
         await coordinator._async_update_data()
 
 
+async def test_rejected_key_on_entries_is_not_logged_per_list(
+    coordinator, entries, caplog
+):
+    entries["a"] = CannotLoginException()
+
+    with pytest.raises(ConfigEntryAuthFailed):
+        await coordinator._async_update_data()
+
+    assert "API key rejected" not in caplog.text
+
+
 async def test_rejected_key_on_lists_fails_auth(coordinator):
     coordinator.zk.get_lists.side_effect = CannotLoginException()
 

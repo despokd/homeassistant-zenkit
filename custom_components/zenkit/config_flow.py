@@ -64,6 +64,20 @@ def _shopping_list_field(lists: list[dict], current: str | None) -> dict:
 STEP_USER_DATA_SCHEMA = vol.Schema({vol.Required(CONF_TOKEN): str})
 
 
+async def _async_login(zk: Zenkit, errors: dict[str, str]) -> dict | None:
+    """Log in to check an API key, None and the form error in `errors` on failure."""
+    try:
+        return await zk.login()
+    except (TimeoutError, CannotConnectException):
+        errors["base"] = "cannot_connect"
+    except CannotLoginException:
+        errors["base"] = "invalid_auth"
+    except Exception:
+        _LOGGER.exception("Unexpected exception")
+        errors["base"] = "unknown"
+    return None
+
+
 class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Zenkit."""
 
@@ -91,16 +105,8 @@ class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             zk = Zenkit(async_get_clientsession(self.hass), user_input[CONF_TOKEN])
-            try:
-                user = await zk.login()
-            except (TimeoutError, CannotConnectException):
-                errors["base"] = "cannot_connect"
-            except CannotLoginException:
-                errors["base"] = "invalid_auth"
-            except Exception:
-                _LOGGER.exception("Unexpected exception")
-                errors["base"] = "unknown"
-            else:
+            user = await _async_login(zk, errors)
+            if user is not None:
                 # One entry per Zenkit account
                 await self.async_set_unique_id(str(user["id"]))
                 self._abort_if_unique_id_configured()
@@ -127,16 +133,8 @@ class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
         entry = self._get_reauth_entry()
         if user_input is not None:
             zk = Zenkit(async_get_clientsession(self.hass), user_input[CONF_TOKEN])
-            try:
-                user = await zk.login()
-            except (TimeoutError, CannotConnectException):
-                errors["base"] = "cannot_connect"
-            except CannotLoginException:
-                errors["base"] = "invalid_auth"
-            except Exception:
-                _LOGGER.exception("Unexpected exception")
-                errors["base"] = "unknown"
-            else:
+            user = await _async_login(zk, errors)
+            if user is not None:
                 # Entries of old versions may have no unique id, set at setup
                 if entry.unique_id is not None:
                     await self.async_set_unique_id(str(user["id"]))
