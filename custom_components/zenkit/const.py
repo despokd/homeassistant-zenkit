@@ -7,6 +7,8 @@ UPDATE_INTERVAL = 60
 # Seconds between fetches of the account data, it rarely changes
 USER_UPDATE_INTERVAL = 3600
 ENTRIES_LIMIT = 100
+# Days completed items stay in the to-do list, at most ENTRIES_LIMIT per list
+COMPLETED_DAYS = 7
 # Seconds to wait before retrying a failed page of entries
 RETRY_DELAYS = (1, 3)
 # Seconds a request may take in total, so a stalled server fails it

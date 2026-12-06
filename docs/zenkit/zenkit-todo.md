@@ -120,7 +120,7 @@ With `dateType: 10`:
 - Compared at second precision: milliseconds are dropped on both sides (`dateFrom` `…18:24:20.087Z` still matched an entry updated at `…18:24:20.086Z`, `…12:40:09.000Z` left out one at `…12:40:08.468Z`).
 - A date without time (`"2026-12-06"`) means midnight UTC.
 
-Done filter plus `dateType: 10` with `dateFrom` = now minus 7, 10, 14 and 30 days on the shopping list returned 0, 8, 14 and 67 entries, the same as counting the 1,473 completed entries locally. Completed entries changed since a point in time:
+Done filter plus `dateType: 10` with `dateFrom` = now minus 7, 10, 14 and 30 days on the shopping list returned 0, 8, 14 and 67 entries, the same as counting the 1,473 completed entries locally. Completed entries changed since a point in time, as the integration fetches the recently completed ones (`recently_completed_filter` in `elements.py`):
 
 ```json
 {"AND": {"TERMS": [

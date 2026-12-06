@@ -54,7 +54,12 @@ Example template: `{{ state_attr('todo.groceries', 'folder_path') | join(' / ') 
 
 ### Completed items
 
-Completing an item sets the list's done status in Zenkit, and the item disappears from Home Assistant. Completed items aren't loaded at all, so lists with many done items poll as fast as short ones. To reopen an item, change its status in Zenkit; it shows up again with the next poll.
+Completing an item sets the list's done status in Zenkit, and the item moves to the completed section of the to-do card. Items completed in the last 7 days are shown there, most recent first, with the time they were completed. Uncheck one to reopen it; older completed items can be reopened in Zenkit.
+
+- Zenkit has no completion time, so the time shown is the item's last change in Zenkit. That is the completion for almost all items, but if an item is edited after it was completed (e.g. its checklist), the time moves, and an old item edited again shows up for another 7 days.
+- At most 100 completed items per list are shown; on a list with more in the last 7 days, some of them are left out.
+- **"Clear checked items" in the to-do card deletes the completed items in Zenkit**, as deleting any item does (Zenkit moves them to its trash). Only the shown ones, completed in the last 7 days, are deleted.
+- Only lists with a status field show completed items. Sensors, the calendar and the entity state count and show open items only.
 
 ### Item order
 

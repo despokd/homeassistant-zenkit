@@ -1,10 +1,15 @@
 """Lookup of the elements (fields) of a list, see docs/zenkit/zenkit-todo.md."""
 
-from .const import COMPLETED_COLOR
+import datetime
+
+from .const import COMPLETED_COLOR, DUE_DATETIME_FORMAT
 
 TEXT_ELEMENT = 1
 DATE_ELEMENT = 4
 CATEGORIES_ELEMENT = 6
+UPDATED_AT_ELEMENT = 9
+# dateType of a date filter term between dateFrom and dateTo
+ABSOLUTE_DATE_RANGE = 10
 HIERARCHY_ELEMENT = 17
 SUBENTRIES_ELEMENT = 18
 DEPENDENCIES_ELEMENT = 19
@@ -40,6 +45,11 @@ def stage_element(elements: list[dict]) -> dict | None:
         ):
             return element
     return None
+
+
+def updated_at_element(elements: list[dict]) -> dict | None:
+    """Get the Last Updated element of a list, every list has one."""
+    return _category_element(elements, UPDATED_AT_ELEMENT)
 
 
 def labels_element(elements: list[dict]) -> dict | None:
@@ -123,6 +133,42 @@ def open_entries_filter(elements: list[dict] | None) -> dict:
                     "filterCategories": [done["id"]],
                     "negated": True,
                 }
+            ]
+        }
+    }
+
+
+def recently_completed_filter(
+    elements: list[dict] | None, since: datetime.datetime
+) -> dict | None:
+    """Get the entries filter for completed entries changed since a time.
+
+    Zenkit has no completion time, the Last Updated element stands in for it, see
+    docs/zenkit/zenkit-todo.md#date-filters. None while the fields are unknown or
+    the list has no status element with a done option or no Last Updated element.
+    """
+    stage = stage_element(elements) if elements else None
+    done = status_option(stage, True) if stage else None
+    updated = updated_at_element(elements) if elements else None
+    if done is None or updated is None:
+        return None
+    return {
+        "AND": {
+            "TERMS": [
+                {
+                    "elementId": stage["id"],
+                    "modus": "contains",
+                    "filterCategories": [done["id"]],
+                },
+                {
+                    "elementId": updated["id"],
+                    # Ignored for date terms, dateType 10 is the range from dateFrom
+                    "modus": "greaterOrEqual",
+                    "dateType": ABSOLUTE_DATE_RANGE,
+                    "dateFrom": since.astimezone(datetime.UTC).strftime(
+                        DUE_DATETIME_FORMAT
+                    ),
+                },
             ]
         }
     }

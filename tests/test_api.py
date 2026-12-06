@@ -516,6 +516,73 @@ async def test_get_list_entries_unfiltered_without_done_option(api):
     assert _filter(api) == {}
 
 
+UPDATED_AT = {"uuid": "updated", "elementcategory": 9, "id": 11}
+
+
+async def test_get_completed_entries_filters_done_and_updated_since(api):
+    api.post = [_page([{"id": i} for i in range(100)], 250)]
+    zk = api.zenkit()
+    zk.elements["list"] = [*ELEMENTS[:3], {**ELEMENTS[3], "id": 7}, UPDATED_AT]
+    since = datetime.datetime(2026, 12, 1, 9, 30, 5, 123000, tzinfo=datetime.UTC)
+
+    entries = await zk.get_completed_entries("list", since)
+
+    # One page at most, the rest is left out
+    assert entries == [{"id": i} for i in range(100)]
+    [(_, body)] = api.calls("POST")
+    assert body["skip"] == 0
+    assert body["limit"] == 100
+    assert body["filter"] == {
+        "AND": {
+            "TERMS": [
+                {"elementId": 7, "modus": "contains", "filterCategories": [DONE_ID]},
+                {
+                    "elementId": 11,
+                    "modus": "greaterOrEqual",
+                    "dateType": 10,
+                    "dateFrom": "2026-12-01T09:30:05.000Z",
+                },
+            ]
+        }
+    }
+
+
+async def test_get_completed_entries_since_is_sent_in_utc(api):
+    api.post = [_page(None, 0)]
+    zk = api.zenkit()
+    zk.elements["list"] = [*ELEMENTS[:3], {**ELEMENTS[3], "id": 7}, UPDATED_AT]
+    since = datetime.datetime(
+        2026, 12, 1, 1, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=1))
+    )
+
+    assert await zk.get_completed_entries("list", since) == []
+
+    assert _filter(api)["AND"]["TERMS"][1]["dateFrom"] == "2026-12-01T00:00:00.000Z"
+
+
+@pytest.mark.parametrize(
+    "elements",
+    [
+        None,
+        # No Last Updated element
+        ELEMENTS,
+        # No done option
+        [_element("stage", [_option(TODO_ID, "todo", "#0089d1")]), UPDATED_AT],
+    ],
+)
+async def test_get_completed_entries_without_filter_sends_no_request(api, elements):
+    zk = api.zenkit()
+    if elements is not None:
+        zk.elements["list"] = elements
+
+    assert (
+        await zk.get_completed_entries("list", datetime.datetime.now(datetime.UTC))
+        == []
+    )
+
+    assert not api.calls("POST")
+
+
 @pytest.fixture
 def user():
     return {"id": 1, "username": "user", "api_key": "key"}

@@ -61,6 +61,7 @@ def entity():
     coordinator.zk.create_entry = AsyncMock()
     coordinator.async_refresh_list = AsyncMock()
     coordinator.failed_lists = set()
+    coordinator.completed_entries = {}
     # Removed lists keep their last known name and attributes
     coordinator.get_list.return_value = None
     return ZenkitTodoListEntity(coordinator, "1", "list", "list-uuid", "List")
@@ -647,3 +648,99 @@ async def test_move_item_after_unknown_item_fails(entity_with_entries):
 
 def test_supports_moving_items(entity):
     assert entity.supported_features & TodoListEntityFeature.MOVE_TODO_ITEM
+
+
+def _completed(uid, updated_at, **fields):
+    return {
+        "id": fields.pop("id", None) or int(uid[-1]),
+        "uuid": uid,
+        "displayString": f"Done {uid}",
+        "updated_at": updated_at,
+        f"{STAGE}_categories": [2],
+        **fields,
+    }
+
+
+@pytest.fixture
+def entity_with_completed(entity_with_fields):
+    """Todo entity with one open and two recently completed entries."""
+    entity_with_fields.coordinator.completed_entries = {
+        "list": [
+            _completed("done-1", "2026-12-01T08:00:00.000Z"),
+            _completed("done-2", "2026-12-05T18:30:15.123Z", **{f"{NOTES}_text": "x"}),
+        ]
+    }
+    entity_with_fields.coordinator.zk.reorder_entry = AsyncMock()
+    return entity_with_fields
+
+
+def test_recently_completed_items_follow_open_items(entity_with_completed):
+    items = _items(entity_with_completed)
+
+    assert [(item.uid, item.status) for item in items] == [
+        ("entry-uuid", TodoItemStatus.NEEDS_ACTION),
+        # Most recently completed first
+        ("done-2", TodoItemStatus.COMPLETED),
+        ("done-1", TodoItemStatus.COMPLETED),
+    ]
+    assert items[0].completed is None
+    assert items[1].completed == datetime.datetime(
+        2026, 12, 5, 18, 30, 15, 123000, tzinfo=datetime.UTC
+    )
+    assert items[1].description == "x"
+    assert items[1].summary == "Done done-2"
+
+
+def test_completed_item_in_open_entries_is_shown_once(entity_with_completed):
+    entity_with_completed.coordinator.completed_entries["list"].append(
+        _completed("entry-uuid", "2026-12-06T10:00:00.000Z", id=4)
+    )
+
+    uids = [item.uid for item in _items(entity_with_completed)]
+
+    assert uids == ["entry-uuid", "done-2", "done-1"]
+
+
+def test_completed_entries_of_unfiltered_response_are_not_shown(entity_with_fields):
+    # Before the fields are known, Zenkit returns all entries, also old completed ones
+    entity_with_fields.coordinator.data["list"].append(
+        _completed("done-9", "2020-01-01T00:00:00.000Z")
+    )
+
+    assert [item.uid for item in _items(entity_with_fields)] == ["entry-uuid"]
+
+
+async def test_reopen_recently_completed_item(entity_with_completed):
+    await entity_with_completed.async_update_todo_item(
+        TodoItem(
+            uid="done-1",
+            summary="Done done-1",
+            status=TodoItemStatus.NEEDS_ACTION,
+            completed=datetime.datetime(2026, 12, 1, 8, tzinfo=datetime.UTC),
+        )
+    )
+
+    entity_with_completed.coordinator.zk.update_entry.assert_awaited_once_with(
+        "list", "done-1", completed=False
+    )
+
+
+async def test_move_item_after_completed_item(entity_with_completed):
+    await entity_with_completed.async_move_todo_item("entry-uuid", "done-2")
+
+    entity_with_completed.coordinator.zk.reorder_entry.assert_awaited_once_with(
+        "list", "entry-uuid", 2
+    )
+
+
+async def test_update_entry_finds_recently_completed_item_by_uid(
+    entity_with_completed,
+):
+    entity_with_completed.coordinator.zk.get_list_entry = AsyncMock()
+
+    await entity_with_completed.async_update_entry("done-1", labels=["a"])
+
+    entity_with_completed.coordinator.zk.get_list_entry.assert_not_awaited()
+    entity_with_completed.coordinator.zk.update_entry.assert_awaited_once_with(
+        "list", "done-1", labels=["a"]
+    )

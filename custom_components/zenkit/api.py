@@ -27,6 +27,7 @@ from .elements import (
     open_entries_filter,
     option_by_name,
     option_names,
+    recently_completed_filter,
     stage_element,
     status_option,
     title_element,
@@ -379,6 +380,28 @@ class Zenkit:
                 entries
             ):
                 return entries
+
+    async def get_completed_entries(
+        self, list_short_id: str, since: datetime.datetime
+    ) -> list[dict]:
+        """Get the entries completed (last changed) since a time, one page at most.
+
+        Empty without a request while the list's fields are unknown or it has no
+        done status, so completed entries are never fetched unfiltered.
+        """
+        filter = recently_completed_filter(self.elements.get(list_short_id), since)
+        if filter is None:
+            return []
+        page = await self._get_list_entries_page(list_short_id, 0, filter)
+        entries = page["listEntries"] or []
+        if page["countData"]["filteredTotal"] > len(entries):
+            _LOGGER.debug(
+                "List %s has %s recently completed entries, showing %s",
+                list_short_id,
+                page["countData"]["filteredTotal"],
+                len(entries),
+            )
+        return entries
 
     async def _get_list_entries_page(
         self, list_short_id: str, skip: int, filter: dict
