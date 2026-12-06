@@ -51,11 +51,23 @@ Observed 2026-12-02 with `GET /lists/{shortId}/activities?limit=1000` on a shopp
 - A status change is `type: 2` with `changedDataElementId` = the status element and `changedData.categories` = `{elementcategoryId, valueFrom, valueTo, valueFromIsDone, valueToIsDone, valueFromAsStrings, valueToAsStrings}`. `valueToIsDone: true` marks the completion.
 - An activity's `created_at` equals the entry's `updated_at` from that change. For 342 of 356 completed entries in the window, `updated_at` was exactly the time of their last status-to-done activity; the others were edited again afterwards.
 
-Not tried: the `filter` parameter, `skip` and `activities/sync`.
+Observed 2026-12-06 on two lists:
+
+- `skip` pages through the activities (`skipped` echoes it). `limit=5000` returned 5,000 activities; no upper limit was hit.
+- `filter` is a number from `0` to `6` (`Only following values are allowed: 0, 1, 2, 3, 4, 5, 6`), not a JSON filter. `0`, `1` and `3` returned all activities, `2` and `5` only comments (type `0`), `4` comments and a creation, `6` list-level changes (list renamed, no entry). None selects status changes.
+- No other query parameter is accepted (`type`, `since` and `lastActivityId` were rejected with `Property '…' is not allowed`), so activities can't be filtered by type or date on the server. `activities/sync` (see [Watermark sync](#watermark-sync)) can start at a point in time instead.
 
 ## Watermark sync
 
-`POST /lists/{listShortId}/entries/sync` returns the most recently updated entries of a list. The first call sends no watermark; later calls send the watermark of the previous response. `excludeDeprecatedBefore` (the time of the first call) skips entries deprecated before the sync started. Not tried yet.
+`POST /lists/{listShortId}/entries/sync` and `POST /lists/{listShortId}/activities/sync` return a list's entries or activities in the order they changed, oldest first. Observed 2026-12-06:
+
+- The body takes `watermark`, `limit` and `excludeDeprecatedBefore`; `filter` and other properties are rejected.
+- The response is `{listEntries | activities, nextWatermark}`, with `nextWatermark = {id, updated_at}` of the newest item in the batch. Inside a batch `entries/sync` lists the entries newest first (`activities/sync` oldest first), but each call continues after the previous one's watermark.
+- Without a watermark the sync starts at the oldest item. A hand-made watermark `{"id": 0, "updated_at": "<ISO time>"}` starts at that time: from `2026-12-05T00:00:00.000Z` `entries/sync` returned the same 7 entries as the [date filter](zenkit-todo.md#date-filters) with that `dateFrom`, and `activities/sync` the 17 activities since then.
+- `limit` defaults to 100; `500` returned 500 entries.
+- `entries/sync` includes deprecated entries (with `deprecated_at`) and completed ones. `excludeDeprecatedBefore` leaves out the entries deprecated before that time.
+
+`activities/sync` with a watermark at "now minus N days" gives the status changes of a whole list since then (`type: 2`, `changedData.categories.valueToIsDone: true`, see [Activities](#activities)) without a request per entry.
 
 ## Calendar synchronization
 

@@ -73,7 +73,7 @@ Every entry has top-level `created_at`, `updated_at` and `deprecated_at` (ISO 86
 
 The body is validated strictly: unknown properties are rejected with `400` (`C21`, `Property '…' is not allowed`). There is no sort option (`orderBy`, `sortBy`, `sort`, `order`, `sortDirection` and `sortElementId` were all rejected, at the top level and inside `filter`, 2026-12-02), entries always come in [entry order](#entry-order).
 
-Observed 2026-10-25 on a list with 1383 entries (14 pages): 42 pages fetched back to back all returned 200 in 0.12–0.25 s, with no rate-limit or `Retry-After` headers. A page occasionally fails with a body that isn't JSON (seen once in HA, not reproducible), so error bodies must not be parsed as JSON. The rate limits themselves are undocumented in a readable form (#6). If Zenkit answers `429` and sends a `Retry-After` header (seconds or an HTTP date), the integration waits that long before its next poll; without the header it polls at the normal interval (#96). Whether Zenkit sends it on a `429` hasn't been observed yet.
+Observed 2026-10-25 on a list with 1383 entries (14 pages): 42 pages fetched back to back all returned 200 in 0.12–0.25 s, with no rate-limit or `Retry-After` headers. A page occasionally fails with a body that isn't JSON (seen once in HA, not reproducible), so error bodies must not be parsed as JSON. The rate limits themselves are undocumented in a readable form (#6). If Zenkit answers `429` and sends a `Retry-After` header (seconds or an HTTP date), the integration waits that long before its next poll; without the header it polls at the normal interval (#96). Whether Zenkit sends it on a `429` hasn't been observed yet. On 2026-12-06 about 100 filter requests sent back to back (plus the local HA instance polling with the same key) got `429` with error code `D2` ("You exceeded the maximum number of requ…"); a few minutes later requests went through again.
 
 ### Filtering entries
 
@@ -94,19 +94,33 @@ This keeps entries with an empty status. Checked on 16 lists (2,102 entries, 360
 
 #### Date filters
 
-Created_at (category 8), Updated_at (9) and Date (4) have the filter keys `dateType` (a number), `dateFrom` and `dateTo`. Every list has its own Created_at and Last Updated elements, so the term uses that element's `id`. Observed 2026-12-02 on a shopping list (1,473 completed entries, all updated before 2026-11-28), with `modus: "greaterOrEqual"` on Last Updated, ANDed with the done filter above (not negated):
+Created_at (category 8), Updated_at (9) and Date (4) have the filter keys `dateType` (a number), `dateFrom` and `dateTo`. Every list has its own Created_at and Last Updated elements, so the term uses that element's `id`.
 
-| `dateType` | Meaning (derived from the counts) | Uses `dateFrom` |
+`dateType` alone picks the range: `greaterOrEqual`, `lessOrEqual` and `equals` gave identical counts for every `dateType` from 0 to 25 (2026-12-06). Relative ranges follow Europe/Berlin, not UTC (the account's time zone or Zenkit's server time, not distinguishable with one account): entries updated between 00:00 Berlin and 00:00 UTC counted as "today".
+
+Derived from counts on Last Updated, compared with the `updated_at` of all entries, on a list with 156 entries updated over the past month (2026-12-06, a Sunday) and on a shopping list with 1,477 (2026-12-02 and 2026-12-06):
+
+| `dateType` | Meaning | Uses `dateFrom` / `dateTo` |
 | --- | --- | --- |
-| `0`, `15`, `16` | no restriction | no |
+| `0`, `15`, `18` | no restriction | no |
 | `1` | this year | no |
-| `10` | from `dateFrom` (absolute ISO date) | yes; matches nothing without it |
-| `11` | last 7 days | no |
-| `12` | last 30 days (or since the start of the previous month; both gave the same count) | no |
+| `2`, `3` | this week, this month or the last 7 days (identical counts on every list, December started on a Tuesday) | no |
+| `4` | yesterday | no |
+| `5` | today | no |
+| `10` | absolute range | yes, see below |
+| `11` | last week (2026-11-23 to 11-29: 15 entries; last 7 days: 1) | no |
+| `12` | last month (8 entries; last 30 days: 13) | no |
 | `13` | last year | no |
-| `2`–`9`, `14`, `20` | unknown, matched nothing on that list | no |
+| `16` | before today (all but the 4 entries of today) | no |
+| `6`–`9`, `14`, `17`, `19`–`25` | nothing matched; probably future ranges (tomorrow, next week, …), untested because no list has future dates | no |
 
-Counts were checked against all completed entries fetched without the date term. Completed entries changed since a point in time:
+With `dateType: 10`:
+
+- `dateFrom` only: from that time on; `dateTo` only: up to that time; both: the range in between. Neither: nothing matches.
+- Compared at second precision: milliseconds are dropped on both sides (`dateFrom` `…18:24:20.087Z` still matched an entry updated at `…18:24:20.086Z`, `…12:40:09.000Z` left out one at `…12:40:08.468Z`).
+- A date without time (`"2026-12-06"`) means midnight UTC.
+
+Done filter plus `dateType: 10` with `dateFrom` = now minus 7, 10, 14 and 30 days on the shopping list returned 0, 8, 14 and 67 entries, the same as counting the 1,473 completed entries locally. Completed entries changed since a point in time:
 
 ```json
 {"AND": {"TERMS": [
@@ -115,7 +129,7 @@ Counts were checked against all completed entries fetched without the date term.
 ]}}
 ```
 
-`inRange`, `lessOrEqual` and `dateTo` were not tried.
+[`entries/sync`](api-overview.md#watermark-sync) with a watermark also returns the entries changed since a point in time, but takes no filter, so it would return open and completed entries alike.
 
 ## Entry order
 
