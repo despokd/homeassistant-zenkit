@@ -27,7 +27,7 @@ Run the tests locally against the minimum in a separate venv: `uv venv -p 3.14 .
 
 hassfest and HACS validation use the `master`/`main` branch of their actions on purpose, so they check against the current rules. All other actions are pinned to a major version.
 
-`.github/workflows/pr-title.yaml` checks that PR titles follow Conventional Commits, see [Releases](releases.md).
+`.github/workflows/pr-title.yaml` checks that PR titles follow Conventional Commits, see [Releases](releases.md). It runs on `pull_request`, not `pull_request_target`: GitHub's [default policy](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target) blocks that event in public repositories, enforced since 2026-12-02, and runs fail at startup.
 
 ## Dependabot
 
