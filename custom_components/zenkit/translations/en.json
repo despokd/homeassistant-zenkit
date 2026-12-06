@@ -268,6 +268,9 @@
         },
         "cannot_connect": {
             "message": "Can't connect to Zenkit"
+        },
+        "newer_version": {
+            "message": "Created by a newer version of the Zenkit integration (configuration version {version}). Update the integration, or delete it and set it up again."
         }
     },
     "services": {
