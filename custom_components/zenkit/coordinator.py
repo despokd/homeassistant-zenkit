@@ -36,6 +36,12 @@ LIST_MODELS = {"taskList": "task_list", "project": "project", "database": "datab
 type ZenkitConfigEntry = ConfigEntry[ZenkitDataUpdateCoordinator]
 
 
+def is_synced(zenkit_list: dict, list_types: list[str]) -> bool:
+    """Projects and databases only if in list_types, other types always."""
+    resource_type = zenkit_list.get("resourceType")
+    return resource_type not in OPTIONAL_LIST_TYPES or resource_type in list_types
+
+
 def is_unreachable(error: BaseException) -> bool:
     """Whether an error means Zenkit could not be reached, not that it refused."""
     return isinstance(error, (CannotConnectException, TimeoutError))
@@ -186,9 +192,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
     def _synced(self, zenkit_list: dict) -> bool:
         """Projects and databases only if chosen in the options, other types always."""
         options = self.config_entry.options if self.config_entry else {}
-        types = options.get(CONF_LIST_TYPES, OPTIONAL_LIST_TYPES)
-        resource_type = zenkit_list.get("resourceType")
-        return resource_type not in OPTIONAL_LIST_TYPES or resource_type in types
+        return is_synced(zenkit_list, options.get(CONF_LIST_TYPES, OPTIONAL_LIST_TYPES))
 
     @property
     def lists(self) -> list[dict]:

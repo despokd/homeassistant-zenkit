@@ -7,7 +7,8 @@ Go to Configuration -> Integrations and click on "add integration". Then search 
 ### Configuration Variables
 
 - __token__: Your API Key from Your Account > Integrations > API Key
-- __Also sync__: whether __Projects__ and __Databases__ are synced (both by default). All other list types are always synced. Change it later in Settings > Devices & services > Zenkit > ⚙ (Configure)
+- __Also sync__ (second step): whether __Projects__ and __Databases__ are synced (both by default). All other list types are always synced. Change it later in Settings > Devices & services > Zenkit > ⚙ (Configure)
+- __Shopping list for Assist__ (third step): see [Assist shopping list](#assist-shopping-list). Skipped when the lists can't be loaded
 
 ### List types
 
@@ -15,7 +16,7 @@ Zenkit has to-do lists, projects and databases. Projects and databases are synce
 
 ### Assist shopping list
 
-Assist sends sentences without a list name, like "add milk to my shopping list" or "füge Milch zur Einkaufsliste hinzu", to Home Assistant's Shopping List integration. This happens even when Shopping List is not set up, and then the sentence fails. To send them to a Zenkit list instead, choose it in Settings > Devices & services > Zenkit > ⚙ (Configure) > __Shopping list for Assist__.
+Assist sends sentences without a list name, like "add milk to my shopping list" or "füge Milch zur Einkaufsliste hinzu", to Home Assistant's Shopping List integration. This happens even when Shopping List is not set up, and then the sentence fails. To send them to a Zenkit list instead, choose it under __Shopping list for Assist__ when adding the integration, or later in Settings > Devices & services > Zenkit > ⚙ (Configure). Both offer the lists of the synced types.
 
 The list then gets these sentences in English and German (English for other Home Assistant languages):
 
