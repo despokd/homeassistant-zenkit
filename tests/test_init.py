@@ -1,10 +1,11 @@
 """Tests for the Zenkit config entry setup."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_TOKEN
+from homeassistant.exceptions import ConfigEntryError
 
 from homeassistant.helpers import (
     area_registry as ar,
@@ -20,6 +21,7 @@ from custom_components.zenkit import (
     _update_list_devices,
     async_migrate_entry,
     async_remove_config_entry_device,
+    async_unload_entry,
 )
 from custom_components.zenkit.const import DOMAIN
 from custom_components.zenkit.exceptions import (
@@ -243,7 +245,7 @@ async def _migrate(hass, entry, entities):
             config_entry=entry,
             suggested_object_id=unique_id,
         )
-    assert await async_migrate_entry(hass, entry)
+    await async_migrate_entry(hass, entry)
     return registry
 
 
@@ -292,7 +294,37 @@ async def test_does_not_migrate_future_version(hass):
     entry = MockConfigEntry(domain=DOMAIN, version=3)
     entry.add_to_hass(hass)
 
-    assert not await async_migrate_entry(hass, entry)
+    with pytest.raises(ConfigEntryError) as error:
+        await async_migrate_entry(hass, entry)
+
+    assert error.value.translation_key == "newer_version"
+    assert error.value.translation_placeholders == {"version": "3"}
+    assert entry.version == 3
+
+
+async def test_future_version_fails_setup_with_migration_error(hass):
+    entry = MockConfigEntry(domain=DOMAIN, version=3, data={CONF_TOKEN: "key"})
+    entry.add_to_hass(hass)
+
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert entry.state is ConfigEntryState.MIGRATION_ERROR
+
+
+async def test_unload_failure_raises(hass):
+    entry = MockConfigEntry(domain=DOMAIN)
+    entry.add_to_hass(hass)
+
+    with (
+        patch.object(
+            hass.config_entries,
+            "async_unload_platforms",
+            AsyncMock(return_value=False),
+        ),
+        pytest.raises(ConfigEntryError),
+    ):
+        await async_unload_entry(hass, entry)
 
 
 @pytest.mark.parametrize(

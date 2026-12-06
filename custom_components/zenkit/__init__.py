@@ -7,7 +7,7 @@ import logging
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_TOKEN, Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
@@ -198,12 +198,12 @@ async def async_remove_config_entry_device(
     return not device.identifiers & entry.runtime_data.device_identifiers
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ZenkitConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: ZenkitConfigEntry) -> None:
     """Unload a config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    await hass.config_entries.async_unload_platforms_or_raise(entry, PLATFORMS)
 
 
-async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
+async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> None:
     """Migrate old entry, see docs/technical/config-entry-versions.md."""
     _LOGGER.debug(
         "Migrating configuration from version %s.%s",
@@ -212,8 +212,12 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
     )
 
     if config_entry.version > 2:
-        # This means the user has downgraded from a future version
-        return False
+        # The user has downgraded from a future version
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="newer_version",
+            translation_placeholders={"version": str(config_entry.version)},
+        )
 
     new_data = {**config_entry.data}
     if config_entry.version == 1 and config_entry.minor_version < 2:
@@ -231,8 +235,6 @@ async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) ->
         config_entry.version,
         config_entry.minor_version,
     )
-
-    return True
 
 
 async def _async_migrate_list_unique_ids(
