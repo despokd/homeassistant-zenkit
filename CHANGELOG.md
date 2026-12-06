@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.2.0](https://github.com/despokd/homeassistant-zenkit/compare/v2.1.0...v2.2.0) (2026-12-06)
+
+
+### Features
+
+* add a reauth flow for an invalid API key ([#101](https://github.com/despokd/homeassistant-zenkit/issues/101)) ([f0da92c](https://github.com/despokd/homeassistant-zenkit/commit/f0da92c885d52ff9602e8e5813873344f063726c))
+* choose list types and the Assist shopping list during setup ([#103](https://github.com/despokd/homeassistant-zenkit/issues/103)) ([753dd5d](https://github.com/despokd/homeassistant-zenkit/commit/753dd5daa7283d273253770deab5f068ced74d15))
+* defer the next poll after rate limiting with Retry-After ([#100](https://github.com/despokd/homeassistant-zenkit/issues/100)) ([465407f](https://github.com/despokd/homeassistant-zenkit/commit/465407f8b4f3488bd4ae92658089826f8eec7b29))
+* list Zenkit under Calendars & to-dos in the Marketplace ([#91](https://github.com/despokd/homeassistant-zenkit/issues/91)) ([fe7639b](https://github.com/despokd/homeassistant-zenkit/commit/fe7639b0c11bbe0660d1225321a6bb3478492566))
+* log an unreachable Zenkit at info level ([#99](https://github.com/despokd/homeassistant-zenkit/issues/99)) ([24ec0ee](https://github.com/despokd/homeassistant-zenkit/commit/24ec0ee9718cdfa185aefd6715c48e51949df6b0))
+* show recently completed items with TodoItem.completed ([#108](https://github.com/despokd/homeassistant-zenkit/issues/108)) ([2cc722d](https://github.com/despokd/homeassistant-zenkit/commit/2cc722d52b70afd616692a5907e58504fd4e5705))
+
+
+### Bug Fixes
+
+* raise translated errors from config entry unload and migration ([#105](https://github.com/despokd/homeassistant-zenkit/issues/105)) ([119c638](https://github.com/despokd/homeassistant-zenkit/commit/119c6386ce2c96ffe8ebd449222b4944e0986c1d))
+* stop using DeviceInfo as a dict for Home Assistant 2026.12 ([#88](https://github.com/despokd/homeassistant-zenkit/issues/88)) ([747f453](https://github.com/despokd/homeassistant-zenkit/commit/747f453ef26f99fb5d80a40d164b3392df994574))
+
 ## [2.1.0](https://github.com/despokd/homeassistant-zenkit/compare/v2.0.0...v2.1.0) (2026-11-12)
 
 
