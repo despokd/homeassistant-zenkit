@@ -3,12 +3,27 @@
         "step": {
             "user": {
                 "data": {
-                    "token": "API Token",
+                    "token": "API Token"
+                },
+                "description": "Get your API token from Account > Integrations > API Tokens section"
+            },
+            "list_types": {
+                "title": "List types",
+                "data": {
                     "list_types": "Also sync"
                 },
-                "description": "Get your API token from Account > Integrations > API Tokens section",
                 "data_description": {
                     "list_types": "Projects and databases are only synced when ticked here. All other lists, such as to-do lists, are always synced. Projects and databases have other fields, so their items may fit less well as to-do items."
+                }
+            },
+            "shopping_list": {
+                "title": "Shopping list for Assist",
+                "description": "Assist sends sentences like \"add milk to my shopping list\" to the Shopping List integration, even when it is not set up. Choose a Zenkit list to get these sentences instead. You can change this later in the options.",
+                "data": {
+                    "shopping_list": "Shopping list for Assist"
+                },
+                "data_description": {
+                    "shopping_list": "Leave empty to keep Home Assistant's default behavior."
                 }
             }
         },
