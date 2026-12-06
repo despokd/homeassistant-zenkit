@@ -36,6 +36,7 @@ async def test_diagnostics_redacts_secrets(hass):
         unread_notifications=2,
         data={"a": [{"uuid": "e1"}, {"uuid": "e2"}]},
         failed_lists={"b"},
+        completed_entries={"a": [{"uuid": "e3"}]},
     )
     coordinator.lists = LISTS
     coordinator.zk.elements = {
@@ -60,6 +61,7 @@ async def test_diagnostics_redacts_secrets(hass):
     assert diagnostics["organization"]["planId"] == "free"
     assert diagnostics["organization_members"] == 2
     assert diagnostics["lists"][0]["entries"] == 2
+    assert diagnostics["lists"][0]["completed_entries"] == 1
     assert diagnostics["lists"][0]["elements"] == [
         {
             "uuid": "t",
@@ -78,5 +80,6 @@ async def test_diagnostics_redacts_secrets(hass):
         "appType": None,
         "elements": None,
         "entries": None,
+        "completed_entries": 0,
         "failed": True,
     }

@@ -53,6 +53,9 @@ async def async_get_config_entry_diagnostics(
                     else None
                 ),
                 "entries": len(entries) if entries is not None else None,
+                "completed_entries": len(
+                    coordinator.completed_entries.get(short_id, [])
+                ),
                 "failed": short_id in coordinator.failed_lists,
             }
         )

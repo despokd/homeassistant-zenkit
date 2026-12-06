@@ -229,6 +229,13 @@ def _item_details(
     return details
 
 
+def _completed_at(item: dict[str, Any]) -> datetime.datetime | None:
+    """When an entry was completed, its last change, see docs/zenkit/zenkit-todo.md."""
+    if not (value := item.get("updated_at")):
+        return None
+    return dt_util.parse_datetime(value)
+
+
 def _is_uuid(value: str) -> bool:
     """Whether a value is a uuid, so it can't change the path of a request."""
     try:
@@ -325,7 +332,7 @@ class ZenkitTodoListEntity(
         list_entries = self.coordinator.data.get(self.list_short_id, [])
         for entry in list_entries:
             status = _completion_status(entry, elements)
-            # skip completed items
+            # Only the recently completed ones are shown, after the open items
             if status == TodoItemStatus.COMPLETED:
                 continue
 
@@ -336,6 +343,23 @@ class ZenkitTodoListEntity(
                     status=status,
                     description=_description(entry, elements),
                     due=_due_date(entry, elements),
+                )
+            )
+            if item_details := _item_details(entry, elements):
+                details[entry["uuid"]] = item_details
+        open_uids = {item.uid for item in items}
+        for entry in self._completed_entries:
+            # Completed between the two requests of a poll
+            if entry["uuid"] in open_uids:
+                continue
+            items.append(
+                TodoItem(
+                    uid=entry["uuid"],
+                    summary=entry["displayString"],
+                    status=TodoItemStatus.COMPLETED,
+                    description=_description(entry, elements),
+                    due=_due_date(entry, elements),
+                    completed=_completed_at(entry),
                 )
             )
             if item_details := _item_details(entry, elements):
@@ -360,6 +384,31 @@ class ZenkitTodoListEntity(
         return (
             super().available
             and self.list_short_id not in self.coordinator.failed_lists
+        )
+
+    @property
+    def _completed_entries(self) -> list[dict]:
+        """Recently completed entries, most recent first, none without the option."""
+        if not self.coordinator.completed_days:
+            return []
+        return sorted(
+            self.coordinator.completed_entries.get(self.list_short_id, []),
+            key=lambda entry: entry.get("updated_at") or "",
+            reverse=True,
+        )
+
+    def _entry(self, uid: str) -> dict | None:
+        """The open or recently completed entry with this uid."""
+        return next(
+            (
+                entry
+                for entry in [
+                    *self.coordinator.data.get(self.list_short_id, []),
+                    *self._completed_entries,
+                ]
+                if entry["uuid"] == uid
+            ),
+            None,
         )
 
     @property
@@ -448,12 +497,15 @@ class ZenkitTodoListEntity(
     async def _async_find_entry(self, item: str) -> str:
         """Get the uid of an entry by its uid or title, as todo.update_item does.
 
-        The coordinator only has open entries, so a uid that is not among them
-        is looked up in Zenkit, which finds completed entries too.
+        A title matches open entries only. The coordinator only has open and
+        recently completed entries, so a uid that is not among them is looked up
+        in Zenkit, which finds older completed entries too.
         """
         for entry in self.coordinator.data.get(self.list_short_id, []):
             if item in (entry["uuid"], entry["displayString"]):
                 return entry["uuid"]
+        if (entry := self._entry(item)) is not None:
+            return entry["uuid"]
         if _is_uuid(item):
             try:
                 return (await self.coordinator.zk.get_list_entry(self.list_id, item))[
@@ -470,14 +522,7 @@ class ZenkitTodoListEntity(
     async def async_update_todo_item(self, item: TodoItem) -> None:
         """Update a To-do item."""
         # HA passes the whole item, so only send fields which changed
-        entry = next(
-            (
-                entry
-                for entry in self.coordinator.data.get(self.list_short_id, [])
-                if entry["uuid"] == item.uid
-            ),
-            None,
-        )
+        entry = self._entry(item.uid)
         elements = self._elements
         changes = {}
         if entry is None or item.summary != entry["displayString"]:
@@ -518,14 +563,8 @@ class ZenkitTodoListEntity(
         previous_id = None
         if previous_uid is not None:
             # Zenkit takes the numeric id of the entry before, not its uuid
-            previous_id = next(
-                (
-                    entry["id"]
-                    for entry in self.coordinator.data.get(self.list_short_id, [])
-                    if entry["uuid"] == previous_uid
-                ),
-                None,
-            )
+            previous = self._entry(previous_uid)
+            previous_id = previous["id"] if previous is not None else None
             if previous_id is None:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,

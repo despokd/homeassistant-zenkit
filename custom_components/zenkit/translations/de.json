@@ -52,11 +52,13 @@
                 "description": "Wählen Sie, welche Zenkit-Listen synchronisiert werden. Assist leitet Sätze wie „füge Milch zur Einkaufsliste hinzu“ an die Integration Einkaufsliste weiter, auch wenn sie nicht eingerichtet ist. Wählen Sie eine Zenkit-Liste, die diese Sätze stattdessen erhält.",
                 "data": {
                     "shopping_list": "Einkaufsliste für Assist",
-                    "list_types": "Außerdem synchronisieren"
+                    "list_types": "Außerdem synchronisieren",
+                    "completed_days": "Erledigte Einträge anzeigen (Tage)"
                 },
                 "data_description": {
                     "shopping_list": "Leer lassen, um das Standardverhalten von Home Assistant beizubehalten.",
-                    "list_types": "Projekte und Datenbanken werden nur synchronisiert, wenn sie hier ausgewählt sind. Alle anderen Listen, etwa To-do-Listen, werden immer synchronisiert. Projekte und Datenbanken haben andere Felder, ihre Einträge passen daher weniger gut als To-do-Einträge."
+                    "list_types": "Projekte und Datenbanken werden nur synchronisiert, wenn sie hier ausgewählt sind. Alle anderen Listen, etwa To-do-Listen, werden immer synchronisiert. Projekte und Datenbanken haben andere Felder, ihre Einträge passen daher weniger gut als To-do-Einträge.",
+                    "completed_days": "Erledigte Einträge, die in den letzten so vielen Tagen geändert wurden, werden angezeigt, höchstens 100 pro Liste; 0 zeigt keine. Vorsicht: Werden erledigte Einträge in der To-do-Karte gelöscht, werden sie dann auch in Zenkit gelöscht."
                 }
             }
         }

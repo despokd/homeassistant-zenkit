@@ -52,11 +52,13 @@
                 "description": "Choose which Zenkit lists to sync. Assist sends sentences like \"add milk to my shopping list\" to the Shopping List integration, even when it is not set up. Choose a Zenkit list to get these sentences instead.",
                 "data": {
                     "shopping_list": "Shopping list for Assist",
-                    "list_types": "Also sync"
+                    "list_types": "Also sync",
+                    "completed_days": "Show completed items (days)"
                 },
                 "data_description": {
                     "shopping_list": "Leave empty to keep Home Assistant's default behavior.",
-                    "list_types": "Projects and databases are only synced when ticked here. All other lists, such as to-do lists, are always synced. Projects and databases have other fields, so their items may fit less well as to-do items."
+                    "list_types": "Projects and databases are only synced when ticked here. All other lists, such as to-do lists, are always synced. Projects and databases have other fields, so their items may fit less well as to-do items.",
+                    "completed_days": "Completed items changed in the last this many days are shown, at most 100 per list; 0 shows none. Careful: \"Clear checked items\" in the to-do card then deletes them in Zenkit too."
                 }
             }
         }
