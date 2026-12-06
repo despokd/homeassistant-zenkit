@@ -66,6 +66,24 @@ Observed 2026-12-06 on two lists:
 - Without a watermark the sync starts at the oldest item. A hand-made watermark `{"id": 0, "updated_at": "<ISO time>"}` starts at that time: from `2026-12-05T00:00:00.000Z` `entries/sync` returned the same 7 entries as the [date filter](zenkit-todo.md#date-filters) with that `dateFrom`, and `activities/sync` the 17 activities since then.
 - `limit` defaults to 100; `500` returned 500 entries.
 - `entries/sync` includes deprecated entries (with `deprecated_at`) and completed ones. `excludeDeprecatedBefore` leaves out the entries deprecated before that time.
+- Without changes after the watermark it returns `listEntries: []` and the watermark it was sent as `nextWatermark`, also with `limit: 1`.
+- Entries are ordered by `updated_at`, then `id`, and a watermark continues by `id` within the same `updated_at`: 5 entries with the same `updated_at` (to the millisecond) came in pages of 2 without gaps or duplicates.
+- No rate-limit headers on `entries/sync` or `filter/list` (both about 70 ms), so whether a sync counts less than a filter request is unknown.
+
+Which changes show up, tried on a throwaway list on 2026-12-06 (the entry comes back with its new `updated_at`, unless noted):
+
+| Change | `entries/sync` | `activities/sync` |
+| --- | --- | --- |
+| Field value (title, status, …), checklist | yes | type `2`, checklist types `32`–`35`, `40` |
+| Reorder (`PUT …/entries/{uuid}/reorder`) | yes, with the new `sortOrder` | probably type `49` (seen in that batch, not otherwise explained) |
+| Deprecate (`POST /lists/{id}/entries/delete/filter` or `DELETE /lists/{id}/entries/{entryId}`) | yes, with `deprecated_at` | type `3` |
+| Deprecating it again | no, returns `[]`, the entry stays deprecated | — |
+| Restore (`PUT /lists/{id}/entries/{entryId}/restore`, empty body) | yes, `deprecated_at: null` | type `6` |
+| Comment (`POST /users/me/lists/{id}/entries/{entryId}/activities`, `{"message"}`) | yes, `comment_count` goes up | type `0` |
+| Rename a field (`PUT /lists/{id}/elements/{elementId}`, `{"name"}`) | no | type `2` with `changedDataElementId`, no entry, `changedData.name` |
+| Rename a categories option (same endpoint, `{"elementData"}` without `resourceRole` in the options) | yes, every live entry with that option, all with the same `updated_at` | type `50`, `categoryNameFrom` / `categoryNameTo` |
+
+No endpoint deletes an entry permanently (`permanent`, `hardDelete`, `entries/purge/filter` and others don't exist), so deleted entries stay visible to the sync as deprecated. The list's own `updated_at` (`GET /lists/{shortId}`, `workspacesWithLists`) changed for none of the above. A change by another user couldn't be tried with one account.
 
 `activities/sync` with a watermark at "now minus N days" gives the status changes of a whole list since then (`type: 2`, `changedData.categories.valueToIsDone: true`, see [Activities](#activities)) without a request per entry.
 
