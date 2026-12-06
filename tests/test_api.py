@@ -360,6 +360,22 @@ async def test_get_list_entries_fails_after_retries(api, no_sleep, caplog):
     assert "HTTP 503: <html>down</html>" in caplog.text
 
 
+async def test_get_list_entries_rejected_key(api, no_sleep):
+    api.post = [_error_response(401, '{"error": {"code": "UNAUTHENTICATED"}}')]
+
+    with pytest.raises(CannotLoginException):
+        await api.zenkit().get_list_entries("list")
+
+    assert len(api.calls("POST")) == 1
+
+
+async def test_get_lists_rejected_key(api):
+    api.get = lambda url: _response({"error": {}}, status_code=401)
+
+    with pytest.raises(CannotLoginException):
+        await api.zenkit().get_lists()
+
+
 @pytest.mark.parametrize(
     ("headers", "retry_after"), [({"Retry-After": "120"}, 120), (None, None)]
 )

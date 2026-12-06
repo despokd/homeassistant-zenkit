@@ -349,6 +349,8 @@ class Zenkit:
             response = await self._request("GET", url)
         except (aiohttp.ClientError, TimeoutError) as error:
             raise CannotConnectException("Failed to fetch lists: %s" % error) from error
+        if response.status == 401:
+            raise CannotLoginException
         workspaces = response.json()
         lists = []
         for workspace in workspaces:
@@ -409,6 +411,9 @@ class Zenkit:
                 unreachable = True
                 retry = True
             else:
+                if response.status == 401:
+                    # The API key was revoked, the coordinator starts a reauth
+                    raise CannotLoginException
                 if response.status == 200:
                     try:
                         return response.json()

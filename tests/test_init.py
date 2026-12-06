@@ -1,6 +1,10 @@
 """Tests for the Zenkit config entry setup."""
 
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
+
+import pytest
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_TOKEN
 
 from homeassistant.helpers import (
     area_registry as ar,
@@ -18,6 +22,10 @@ from custom_components.zenkit import (
     async_remove_config_entry_device,
 )
 from custom_components.zenkit.const import DOMAIN
+from custom_components.zenkit.exceptions import (
+    CannotConnectException,
+    CannotLoginException,
+)
 from custom_components.zenkit.coordinator import (
     ZenkitDataUpdateCoordinator,
     device_info_dict,
@@ -285,3 +293,27 @@ async def test_does_not_migrate_future_version(hass):
     entry.add_to_hass(hass)
 
     assert not await async_migrate_entry(hass, entry)
+
+
+@pytest.mark.parametrize(
+    ("error", "state", "flows"),
+    [
+        (CannotLoginException, ConfigEntryState.SETUP_ERROR, ["reauth"]),
+        (CannotConnectException, ConfigEntryState.SETUP_RETRY, []),
+    ],
+)
+async def test_setup_login_errors(hass, error, state, flows):
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id="906842", version=2, minor_version=2
+    )
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, data={CONF_TOKEN: "key"})
+
+    with patch("custom_components.zenkit.Zenkit.login", side_effect=error):
+        await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+    assert entry.state is state
+    assert [
+        flow["context"]["source"] for flow in hass.config_entries.flow.async_progress()
+    ] == flows

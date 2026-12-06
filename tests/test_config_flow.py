@@ -203,3 +203,65 @@ async def test_options_list_types_default_to_all(hass):
         )
 
     assert entry.options == {CONF_LIST_TYPES: ["project", "database"]}
+
+
+def _reauth_entry(hass, unique_id="906842"):
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=unique_id,
+        version=2,
+        minor_version=2,
+        title="user",
+        data={CONF_TOKEN: "old"},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def _reauth(hass, entry, token="new"):
+    result = await entry.start_reauth_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_TOKEN: token}
+    )
+
+
+@pytest.mark.parametrize("unique_id", ["906842", None])
+async def test_reauth_stores_new_key(hass, login, unique_id):
+    entry = _reauth_entry(hass, unique_id)
+
+    result = await _reauth(hass, entry)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert entry.data == {CONF_TOKEN: "new"}
+
+
+async def test_reauth_with_other_account_aborts(hass, login):
+    entry = _reauth_entry(hass)
+    login.return_value = {"id": 1, "username": "other"}
+
+    result = await _reauth(hass, entry)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "wrong_account"
+    assert entry.data == {CONF_TOKEN: "old"}
+
+
+@pytest.mark.parametrize(
+    ("error", "reason"),
+    [
+        (CannotLoginException, "invalid_auth"),
+        (CannotConnectException, "cannot_connect"),
+        (ValueError, "unknown"),
+    ],
+)
+async def test_reauth_errors(hass, login, error, reason):
+    entry = _reauth_entry(hass)
+    login.side_effect = error
+
+    result = await _reauth(hass, entry)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": reason}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
@@ -63,6 +64,20 @@ def _shopping_list_field(lists: list[dict], current: str | None) -> dict:
 STEP_USER_DATA_SCHEMA = vol.Schema({vol.Required(CONF_TOKEN): str})
 
 
+async def _async_login(zk: Zenkit, errors: dict[str, str]) -> dict | None:
+    """Log in to check an API key, None and the form error in `errors` on failure."""
+    try:
+        return await zk.login()
+    except (TimeoutError, CannotConnectException):
+        errors["base"] = "cannot_connect"
+    except CannotLoginException:
+        errors["base"] = "invalid_auth"
+    except Exception:
+        _LOGGER.exception("Unexpected exception")
+        errors["base"] = "unknown"
+    return None
+
+
 class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Zenkit."""
 
@@ -90,16 +105,8 @@ class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             zk = Zenkit(async_get_clientsession(self.hass), user_input[CONF_TOKEN])
-            try:
-                user = await zk.login()
-            except (TimeoutError, CannotConnectException):
-                errors["base"] = "cannot_connect"
-            except CannotLoginException:
-                errors["base"] = "invalid_auth"
-            except Exception:
-                _LOGGER.exception("Unexpected exception")
-                errors["base"] = "unknown"
-            else:
+            user = await _async_login(zk, errors)
+            if user is not None:
                 # One entry per Zenkit account
                 await self.async_set_unique_id(str(user["id"]))
                 self._abort_if_unique_id_configured()
@@ -110,6 +117,37 @@ class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user", data_schema=STEP_USER_DATA_SCHEMA, errors=errors
+        )
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Ask for a new API key when Zenkit rejects the stored one."""
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Check the new API key and store it, it must be of the same account."""
+        errors: dict[str, str] = {}
+        entry = self._get_reauth_entry()
+        if user_input is not None:
+            zk = Zenkit(async_get_clientsession(self.hass), user_input[CONF_TOKEN])
+            user = await _async_login(zk, errors)
+            if user is not None:
+                # Entries of old versions may have no unique id, set at setup
+                if entry.unique_id is not None:
+                    await self.async_set_unique_id(str(user["id"]))
+                    self._abort_if_unique_id_mismatch(reason="wrong_account")
+                return self.async_update_reload_and_abort(
+                    entry, data_updates={CONF_TOKEN: user_input[CONF_TOKEN]}
+                )
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required(CONF_TOKEN): str}),
+            description_placeholders={"account": entry.title},
+            errors=errors,
         )
 
     async def async_step_list_types(
