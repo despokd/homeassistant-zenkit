@@ -5,4 +5,4 @@ pytest-homeassistant>=2026.11.0
 gazetteer-matcher
 hassil
 home-assistant-intents
-black==26.10.1
+black==26.12.0
