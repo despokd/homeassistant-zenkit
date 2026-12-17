@@ -183,7 +183,7 @@ async def test_options_choose_shopping_list(hass):
     assert entry.options == {
         CONF_SHOPPING_LIST: "b-uuid",
         CONF_LIST_TYPES: ["project"],
-        CONF_COMPLETED_DAYS: 0,
+        CONF_COMPLETED_DAYS: 7,
     }
 
 
@@ -210,7 +210,7 @@ async def test_options_list_types_default_to_all(hass):
 
     assert entry.options == {
         CONF_LIST_TYPES: ["project", "database"],
-        CONF_COMPLETED_DAYS: 0,
+        CONF_COMPLETED_DAYS: 7,
     }
 
 
@@ -387,3 +387,67 @@ async def test_reconfigure_errors(hass, login, url, errors):
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == errors
     assert entry.data == {CONF_TOKEN: "old"}
+
+
+async def _configure_url(hass, entry, url, **options):
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    return await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_URL: url, **options}
+    )
+
+
+async def test_options_change_host(hass, login):
+    entry = _reauth_entry(hass)
+
+    with patch.object(hass.config_entries, "async_schedule_reload") as reload:
+        result = await _configure_url(hass, entry, "https://todo.zenkit.com/")
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.data == {CONF_TOKEN: "old", CONF_URL: "https://todo.zenkit.com"}
+    assert CONF_URL not in entry.options
+    login.assert_awaited_once()
+    reload.assert_called_once_with(entry.entry_id)
+
+
+async def test_options_keep_host_without_login(hass, login):
+    entry = _reauth_entry(hass)
+
+    result = await _configure_url(
+        hass, entry, "https://app.zenkit.com", **{CONF_COMPLETED_DAYS: 3}
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.data == {CONF_TOKEN: "old"}
+    assert entry.options[CONF_COMPLETED_DAYS] == 3
+    login.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("url", "user", "side_effect", "errors"),
+    [
+        ("zenkit.example.com", USER, None, {CONF_URL: "invalid_url"}),
+        (
+            "https://zenkit.example.com",
+            USER,
+            CannotConnectException,
+            {"base": "cannot_connect"},
+        ),
+        (
+            "https://zenkit.example.com",
+            {"id": 1, "username": "other"},
+            None,
+            {"base": "wrong_account"},
+        ),
+    ],
+)
+async def test_options_host_errors(hass, login, url, user, side_effect, errors):
+    entry = _reauth_entry(hass)
+    login.return_value = user
+    login.side_effect = side_effect
+
+    result = await _configure_url(hass, entry, url)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == errors
+    assert entry.data == {CONF_TOKEN: "old"}
+    assert entry.options == {}

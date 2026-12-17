@@ -34,6 +34,7 @@ CONF_SHOPPING_LIST = "shopping_list"
 # Other types, also unknown ones, are always synced
 CONF_LIST_TYPES = "list_types"
 OPTIONAL_LIST_TYPES = ["project", "database"]
-# Option: days completed entries are shown for, 0 (default) shows none.
+# Option: days completed entries are shown for, 0 shows none.
 # At most ENTRIES_LIMIT per list, see docs/user/configuration.md
 CONF_COMPLETED_DAYS = "completed_days"
+DEFAULT_COMPLETED_DAYS = 7

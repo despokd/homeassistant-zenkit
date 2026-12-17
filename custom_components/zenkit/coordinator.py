@@ -22,6 +22,7 @@ except ImportError:
 from .const import (
     COMPLETED_UPDATE_INTERVAL,
     CONF_COMPLETED_DAYS,
+    DEFAULT_COMPLETED_DAYS,
     CONF_LIST_TYPES,
     DOMAIN,
     OPTIONAL_LIST_TYPES,
@@ -239,7 +240,8 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
     def completed_days(self) -> int:
         """Days completed entries are shown for, 0 if they are not shown."""
         options = self.config_entry.options if self.config_entry else {}
-        return int(options.get(CONF_COMPLETED_DAYS) or 0)
+        days = options.get(CONF_COMPLETED_DAYS)
+        return DEFAULT_COMPLETED_DAYS if days is None else int(days)
 
     @property
     def lists(self) -> list[dict]:

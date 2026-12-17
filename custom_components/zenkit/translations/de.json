@@ -69,14 +69,23 @@
                 "data": {
                     "shopping_list": "Einkaufsliste für Assist",
                     "list_types": "Außerdem synchronisieren",
-                    "completed_days": "Erledigte Einträge anzeigen (Tage)"
+                    "completed_days": "Erledigte Einträge anzeigen (Tage)",
+                    "url": "URL"
                 },
                 "data_description": {
                     "shopping_list": "Leer lassen, um das Standardverhalten von Home Assistant beizubehalten.",
                     "list_types": "Projekte und Datenbanken werden nur synchronisiert, wenn sie hier ausgewählt sind. Alle anderen Listen, etwa To-do-Listen, werden immer synchronisiert. Projekte und Datenbanken haben andere Felder, ihre Einträge passen daher weniger gut als To-do-Einträge.",
-                    "completed_days": "Erledigte Einträge, die in den letzten so vielen Tagen geändert wurden, werden angezeigt, höchstens 100 pro Liste; 0 zeigt keine. Vorsicht: Werden erledigte Einträge in der To-do-Karte gelöscht, werden sie dann auch in Zenkit gelöscht."
+                    "completed_days": "Erledigte Einträge, die in den letzten so vielen Tagen geändert wurden, werden angezeigt, höchstens 100 pro Liste; 0 zeigt keine. Vorsicht: Werden erledigte Einträge in der To-do-Karte gelöscht, werden sie dann auch in Zenkit gelöscht.",
+                    "url": "Die Zenkit-Cloud bietet die API unter mehreren Hosts an, Standard ist app.zenkit.com. Geben Sie für ein Zenkit vor Ort (On-Premises) eine andere URL ein. Der API-Token muss dort für dasselbe Konto gelten."
                 }
             }
+        },
+        "error": {
+            "cannot_connect": "Kann keine Verbindung zur Zenkit-API herstellen. Bitte versuchen Sie es später erneut.",
+            "invalid_auth": "Ungültiger API-Token. Bitte überprüfen und erneut versuchen.",
+            "unknown": "Unbekannter Fehler aufgetreten. Bitte versuchen Sie es später erneut.",
+            "invalid_url": "Geben Sie eine URL ein, die mit http:// oder https:// beginnt.",
+            "wrong_account": "Der API-Token gehört zu einem anderen Zenkit-Konto. Verwenden Sie einen Token des eingerichteten Kontos."
         }
     },
     "selector": {

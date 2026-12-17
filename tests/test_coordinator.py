@@ -635,7 +635,16 @@ async def test_removed_list_drops_completed_entries(
     assert coordinator.completed_entries == {"b": []}
 
 
-async def test_completed_entries_are_not_fetched_without_option(coordinator, entries):
+async def test_completed_entries_default_to_seven_days(coordinator):
+    coordinator.config_entry = MockConfigEntry(domain=DOMAIN, entry_id="entry")
+
+    assert coordinator.completed_days == 7
+
+
+async def test_completed_entries_are_not_fetched_with_zero_days(coordinator, entries):
+    coordinator.config_entry = MockConfigEntry(
+        domain=DOMAIN, entry_id="entry", options={CONF_COMPLETED_DAYS: 0}
+    )
     coordinator.async_set_updated_data(await coordinator._async_update_data())
     await coordinator.async_refresh_list("a")
 
