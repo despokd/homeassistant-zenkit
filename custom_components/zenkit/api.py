@@ -357,6 +357,10 @@ class Zenkit:
         if response.status == 401:
             raise CannotLoginException
         workspaces = response.json()
+        if not workspaces:
+            # Zenkit answers 200 [] instead of 401 to a rejected key, which would
+            # remove all lists; login raises CannotLoginException for such a key
+            await self.login()
         lists = []
         for workspace in workspaces:
             folder = _folder(workspace, workspaces)
