@@ -13,6 +13,7 @@ Documents Zenkit API quirks and missing documentation at [Zenkit](https://todo.z
 - [API hosts](hosts.md)
   - [`zenkit.com/api` is deprecated](hosts.md#zenkitcomapi-is-deprecated)
   - [Subdomains](hosts.md#subdomains)
+  - [Polling lists](hosts.md#polling-lists)
   - [Hosts and app registration](hosts.md#hosts-and-app-registration)
 - [Zenkit Todo](zenkit-todo.md)
   - [Element roles](zenkit-todo.md#element-roles)

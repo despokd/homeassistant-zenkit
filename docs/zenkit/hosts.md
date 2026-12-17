@@ -21,7 +21,7 @@ Candidates come from the certificate transparency logs (crt.sh, the certificate 
 | `hypernotes.zenkit.com` | yes | Hypernotes |
 | `forms.zenkit.com` | yes | Zenforms |
 | `chat.zenkit.com` | yes | Zenchat |
-| `public.zenkit.com` | partly | Shared public views, e.g. the [roadmap](README.md#resources). A key logs in, but `workspacesWithLists` returns no workspaces, so it's not offered |
+| `public.zenkit.com` | partly | Shared public views, e.g. the [roadmap](README.md#resources). A key logs in, but `workspacesWithLists` returns no workspaces and every list answers 403 (`A5`, access denied), so it's not offered |
 | `zenkit.com` | no | 503, see above |
 | `www.zenkit.com` | no | Redirects to `zenkit.com` |
 | `help`, `blog`, `bpmn`, `logs` | no | Help center, blog, an S3 bucket (`AccessDenied`), no answer |
@@ -30,6 +30,17 @@ Candidates come from the certificate transparency logs (crt.sh, the certificate 
 The product domains `zenforms.com` and `zenchat.com` run on other servers: `zenforms.com/api/v1` answers 404, `zenchat.com` didn't answer. They weren't tested with a key.
 
 "Yes" means `users/me` answers `401` (`UNAUTHENTICATED`) without a key, and `auth/currentuser` answers `200` with `null`.
+
+## Polling lists
+
+On 2026-12-17 each host was polled like the coordinator does, with the integration's client and the key of one account (11 lists): `GET /users/me/workspacesWithLists`, then per list `GET /lists/{shortId}/elements`, the open entries (`POST /lists/{shortId}/entries/filter/list`, all pages) and the entries completed in the last 30 days.
+
+| Host | Lists | Polled | Open entries | Completed (30 days) |
+| --- | --- | --- | --- | --- |
+| `app`, `base`, `todo`, `projects`, `hypernotes`, `forms`, `chat` | 11 | 11/11 | 312 | 107 |
+| `public` | 0 | 0/11 | | |
+
+All seven API hosts return the same data. On `public` the fields of every list answer `HTTP 403` with `code: A5` ("access denied, sign in with the matching account"), so the integration can't poll there.
 
 ## Hosts and app registration
 
