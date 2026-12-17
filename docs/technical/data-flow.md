@@ -1,8 +1,8 @@
 # Data flow
 
 ```
-HA config entry (API key)
-  └─> Zenkit api client ──HTTPS──> https://zenkit.com/api/v1  (header: Zenkit-API-Key)
+HA config entry (API key, host URL)
+  └─> Zenkit api client ──HTTPS──> <host>/api/v1, default https://app.zenkit.com  (header: Zenkit-API-Key)
         └─> ZenkitDataUpdateCoordinator (stored in entry.runtime_data, typed ZenkitConfigEntry)
               ├─> account device (service, identifier = <entry_id>_account_<user id>)
               │     ├─> ZenkitRefreshButton

@@ -27,7 +27,6 @@ from .const import (
     OPTIONAL_LIST_TYPES,
     UPDATE_INTERVAL,
     USER_UPDATE_INTERVAL,
-    ZENKIT_URL,
 )
 from .api import Zenkit
 from .exceptions import (
@@ -279,7 +278,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
             manufacturer="Zenkit",
             model=self._model("account"),
             entry_type=DeviceEntryType.SERVICE,
-            configuration_url=ZENKIT_URL,
+            configuration_url=self.zk.url,
         )
 
     @property
@@ -297,7 +296,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
             manufacturer="Zenkit",
             model=self._model("organization"),
             entry_type=DeviceEntryType.SERVICE,
-            configuration_url=ZENKIT_URL,
+            configuration_url=self.zk.url,
             **self._via_account(),
         )
 
@@ -310,7 +309,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
             model=self._model(LIST_MODELS.get(zenkit_list.get("resourceType"), "list")),
             # A device, not a service as the account, clears it on older devices
             entry_type=None,
-            configuration_url=ZENKIT_URL,
+            configuration_url=self.zk.url,
             **self._via_account(),
         )
 

@@ -149,7 +149,7 @@ def _organization_attributes(coordinator: ZenkitDataUpdateCoordinator) -> dict:
 
 def _picture(coordinator: ZenkitDataUpdateCoordinator) -> str | None:
     """The profile image of the account."""
-    return user_image_url(_user(coordinator), PICTURE_SIZE)
+    return user_image_url(_user(coordinator), PICTURE_SIZE, coordinator.zk.url)
 
 
 SENSORS: tuple[ZenkitSensorEntityDescription, ...] = (

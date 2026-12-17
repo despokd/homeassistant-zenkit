@@ -65,6 +65,13 @@ Text and date fields, verified against a `taskList` (2026-10-25):
   - The integration always writes `_hasTime` together with `_date`.
   - Clear with `{"<uuid>_date": null}`; `""` is rejected with `400` (`C21`, "not a valid ISO date string").
 
+
+### Write-once databases (announced)
+
+Noted on 2026-12-17: Zenkit is bringing write-once databases. Entries of `database` lists can then be created but not edited. It's not live yet, and how the API answers an edit (status code, error) isn't known. Check the [roadmap](README.md#resources) for when it ships.
+
+What it would mean for the integration: creating items keeps working (to-do entity and `zenkit.create_entry`). Ticking, renaming, changing the description, due date or order of an item in a database list would fail, and maybe deleting too. Once it's live, verify the error and decide whether database lists should become read-only in the to-do entity (no update features) instead of failing on each edit.
+
 ## Reading entries
 
 `POST /lists/{shortId}/entries/filter/list` returns at most `limit` entries (the integration uses 100) plus `countData.filteredTotal`; page with `skip`. An empty list returns `listEntries: null`.

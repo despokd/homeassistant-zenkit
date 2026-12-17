@@ -51,7 +51,7 @@ Don't download the `main` branch directly, it can be in development.
 ## Setup
 
 1. Create an API key in Zenkit under **Your Account → Integrations → API Key**.
-2. Go to **Settings → Devices & services → Add integration**, search for **Zenkit** and enter the key, or use the button:
+2. Go to **Settings → Devices & services → Add integration**, search for **Zenkit** and enter the key, or use the button. Keep the default URL `https://app.zenkit.com` unless you use another Zenkit host or an on-premises Zenkit:
 
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=zenkit)
 

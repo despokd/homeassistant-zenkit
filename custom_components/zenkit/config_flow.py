@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from urllib.parse import urlsplit
 from collections.abc import Mapping
 from typing import Any
 
@@ -13,7 +14,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlowWithReload,
 )
-from homeassistant.const import CONF_TOKEN
+from homeassistant.const import CONF_TOKEN, CONF_URL
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
@@ -33,6 +34,8 @@ from .const import (
     CONF_SHOPPING_LIST,
     DOMAIN,
     OPTIONAL_LIST_TYPES,
+    ZENKIT_URL,
+    ZENKIT_URLS,
 )
 from .coordinator import ZenkitConfigEntry, is_synced
 from .exceptions import CannotConnectException, CannotLoginException
@@ -70,7 +73,32 @@ def _shopping_list_field(lists: list[dict], current: str | None) -> dict:
     }
 
 
-STEP_USER_DATA_SCHEMA = vol.Schema({vol.Required(CONF_TOKEN): str})
+def _url_field(current: str) -> dict:
+    """Choose the Zenkit host, one of the cloud's or any other, e.g. on-premises."""
+    return {
+        vol.Required(CONF_URL, default=current): SelectSelector(
+            SelectSelectorConfig(
+                options=ZENKIT_URLS,
+                custom_value=True,
+                mode=SelectSelectorMode.DROPDOWN,
+            )
+        ),
+    }
+
+
+def normalize_url(value: str) -> str | None:
+    """The host URL without a trailing slash or /api/v1, None if it is no URL."""
+    url = value.strip().rstrip("/")
+    url = url.removesuffix("/api/v1").rstrip("/")
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return None
+    return url
+
+
+STEP_USER_DATA_SCHEMA = vol.Schema(
+    {vol.Required(CONF_TOKEN): str, **_url_field(ZENKIT_URL)}
+)
 
 
 async def _async_login(zk: Zenkit, errors: dict[str, str]) -> dict | None:
@@ -113,19 +141,28 @@ class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
         """Handle the initial step."""
         errors: dict[str, str] = {}
         if user_input is not None:
-            zk = Zenkit(async_get_clientsession(self.hass), user_input[CONF_TOKEN])
-            user = await _async_login(zk, errors)
-            if user is not None:
-                # One entry per Zenkit account
-                await self.async_set_unique_id(str(user["id"]))
-                self._abort_if_unique_id_configured()
-                self._zk = zk
-                self._title = user.get("username", "Zenkit")
-                self._data = {CONF_TOKEN: user_input[CONF_TOKEN]}
-                return await self.async_step_list_types()
+            url = normalize_url(user_input.get(CONF_URL, ZENKIT_URL))
+            if url is None:
+                errors[CONF_URL] = "invalid_url"
+            else:
+                token = user_input[CONF_TOKEN]
+                zk = Zenkit(async_get_clientsession(self.hass), token, url)
+                user = await _async_login(zk, errors)
+                if user is not None:
+                    # One entry per Zenkit account
+                    await self.async_set_unique_id(str(user["id"]))
+                    self._abort_if_unique_id_configured()
+                    self._zk = zk
+                    self._title = user.get("username", "Zenkit")
+                    self._data = {CONF_TOKEN: token, CONF_URL: url}
+                    return await self.async_step_list_types()
 
         return self.async_show_form(
-            step_id="user", data_schema=STEP_USER_DATA_SCHEMA, errors=errors
+            step_id="user",
+            data_schema=self.add_suggested_values_to_schema(
+                STEP_USER_DATA_SCHEMA, user_input
+            ),
+            errors=errors,
         )
 
     async def async_step_reauth(
@@ -141,7 +178,11 @@ class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
         if user_input is not None:
-            zk = Zenkit(async_get_clientsession(self.hass), user_input[CONF_TOKEN])
+            zk = Zenkit(
+                async_get_clientsession(self.hass),
+                user_input[CONF_TOKEN],
+                entry.data.get(CONF_URL, ZENKIT_URL),
+            )
             user = await _async_login(zk, errors)
             if user is not None:
                 # Entries of old versions may have no unique id, set at setup
@@ -155,6 +196,36 @@ class ZenkitConfigFlow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(
             step_id="reauth_confirm",
             data_schema=vol.Schema({vol.Required(CONF_TOKEN): str}),
+            description_placeholders={"account": entry.title},
+            errors=errors,
+        )
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Change the host, the API key must work there for the same account."""
+        errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
+            url = normalize_url(user_input[CONF_URL])
+            if url is None:
+                errors[CONF_URL] = "invalid_url"
+            else:
+                zk = Zenkit(
+                    async_get_clientsession(self.hass), entry.data[CONF_TOKEN], url
+                )
+                user = await _async_login(zk, errors)
+                if user is not None:
+                    if entry.unique_id is not None:
+                        await self.async_set_unique_id(str(user["id"]))
+                        self._abort_if_unique_id_mismatch(reason="wrong_account")
+                    return self.async_update_reload_and_abort(
+                        entry, data_updates={CONF_URL: url}
+                    )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(_url_field(entry.data.get(CONF_URL, ZENKIT_URL))),
             description_placeholders={"account": entry.title},
             errors=errors,
         )

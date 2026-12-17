@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from custom_components.zenkit.const import ZENKIT_URL
 from custom_components.zenkit.sensor import SENSORS, ZenkitSensor
 
 USER = {
@@ -57,6 +58,7 @@ def _sensor(
         unread_notifications=unread,
         lists=list(lists),
         last_update_success=True,
+        zk=MagicMock(url=ZENKIT_URL),
     )
     description = next(d for d in SENSORS if d.key == key)
     return ZenkitSensor(coordinator, "entry", description)
@@ -158,7 +160,7 @@ def test_organization_attributes():
 
 def test_display_name_has_profile_image():
     assert _sensor("display_name").entity_picture == (
-        "https://zenkit.com/api/v1/files/10959895/convert?w=150&h=150"
+        "https://app.zenkit.com/api/v1/files/10959895/convert?w=150&h=150"
     )
     assert _sensor("username").entity_picture is None
 

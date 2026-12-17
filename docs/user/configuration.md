@@ -7,6 +7,7 @@ Go to Configuration -> Integrations and click on "add integration". Then search 
 ### Configuration Variables
 
 - __token__: Your API Key from Your Account > Integrations > API Key
+- __URL__: the Zenkit host, `https://app.zenkit.com` by default. Pick another of Zenkit's cloud hosts (`base`, `todo`, `projects`, `hypernotes`, `forms`, `chat`) or enter the URL of an on-premises Zenkit. A trailing `/api/v1` is removed. Change it later with Settings > Devices & services > Zenkit > ⋮ > Reconfigure, see [Zenkit host](#zenkit-host)
 - __Also sync__ (second step): whether __Projects__ and __Databases__ are synced (both by default). All other list types are always synced. Change it later in Settings > Devices & services > Zenkit > ⚙ (Configure)
 - __Shopping list for Assist__ (third step): see [Assist shopping list](#assist-shopping-list). Skipped when the lists can't be loaded
 - __Show completed items (days)__ (only in Settings > Devices & services > Zenkit > ⚙ (Configure)): see [Completed items](#completed-items). `0` (default) shows none
@@ -15,9 +16,15 @@ Go to Configuration -> Integrations and click on "add integration". Then search 
 
 If Zenkit rejects the API key (e.g. after you deleted or regenerated it in Zenkit), Home Assistant asks you to re-authenticate the integration in Settings > Devices & services (also as a notification). Enter a new key of the same Zenkit account there; the integration then reloads. A key of another account is refused.
 
+### Zenkit host
+
+Since 2026-12-17 Zenkit's API no longer answers on `zenkit.com`; installs from before then use `https://app.zenkit.com` now. If Zenkit stops serving one host, choose another in Settings > Devices & services > Zenkit > ⋮ > Reconfigure. The API key must work on the new host for the same Zenkit account, the integration then reloads. To move to an on-premises Zenkit, which has its own accounts, add it as a new entry instead. The devices link to the chosen host. On `hypernotes`, `forms` and `chat` Zenkit leaves out the organization's quota data, so __Organization quotas exceeded__ is unavailable there. Details on the hosts: [docs/zenkit/hosts.md](../zenkit/hosts.md).
+
 ### List types
 
 Zenkit has to-do lists, projects and databases. Projects and databases are synced only while ticked under __Also sync__; every other list type, to-do lists and types Zenkit may add later, is always synced. Projects and databases have their own fields, so their items may fit less well as to-do items; untick them to leave them out. Saving the options reloads the integration: lists of an unticked type lose their device and entities, ticked ones get them. Installs from before this option sync all types.
+
+Zenkit has announced write-once databases: items in database lists can then only be created, not edited. Once that's live, ticking or changing items of a synced database list in Home Assistant may fail, adding items keeps working.
 
 ### Assist shopping list
 

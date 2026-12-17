@@ -49,7 +49,9 @@ class ZenkitProfileImage(CoordinatorEntity[ZenkitDataUpdateCoordinator], ImageEn
 
     def _update_image_url(self) -> None:
         """Take the image URL of the account, a new URL is a new image."""
-        url = user_image_url(self.coordinator.user or {}, IMAGE_SIZE)
+        url = user_image_url(
+            self.coordinator.user or {}, IMAGE_SIZE, self.coordinator.zk.url
+        )
         if url != self._attr_image_url:
             self._attr_image_url = url
             self._attr_image_last_updated = dt_util.utcnow()
