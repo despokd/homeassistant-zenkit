@@ -886,3 +886,25 @@ def test_user_image_url_of_configured_host():
     assert user_image_url(user, 64, "https://zenkit.example.com") == (
         "https://zenkit.example.com/api/v1/files/123/convert?w=64&h=64"
     )
+
+
+async def test_get_lists_empty_with_rejected_key(api):
+    # Zenkit answers 200 [] to workspacesWithLists without a valid key, and
+    # 200 null to auth/currentuser
+    api.get = lambda url: (
+        Reply(text="null", status=200)
+        if url.endswith("/currentuser")
+        else _response([])
+    )
+
+    with pytest.raises(CannotLoginException):
+        await api.zenkit().get_lists()
+
+
+async def test_get_lists_empty_account(api):
+    api.get = lambda url: _response(
+        {"id": 1, "username": "user"} if url.endswith("/currentuser") else []
+    )
+
+    assert await api.zenkit().get_lists() == []
+    assert api.calls("GET")[-1][0].endswith("/auth/currentuser")

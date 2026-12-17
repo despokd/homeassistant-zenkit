@@ -74,7 +74,16 @@ See [Workspaces and folders](workspaces.md). In addition:
 
 ## Errors
 
-- An invalid API key returns HTTP 401 `{"error": {"code": "UNAUTHENTICATED", "statusCode": 401, ...}}`.
+- An invalid API key returns HTTP 401 `{"error": {"code": "UNAUTHENTICATED", "statusCode": 401, ...}}` on most endpoints, but not on all. Checked on 2026-12-17 on `app.zenkit.com` with an invalid key and without a key:
+
+  | Endpoint | Answer |
+  | --- | --- |
+  | `GET /users/me`, `GET /users/me/notifications` | `401` `UNAUTHENTICATED` |
+  | `GET /auth/currentuser` | `200` with `null` |
+  | `GET /users/me/workspacesWithLists` | `200` with `[]` |
+
+  So an empty `workspacesWithLists` can mean a rejected key. `get_lists` then checks the key with `auth/currentuser` and raises `CannotLoginException` for `null`, instead of returning no lists, which would remove every list's device and entities until the reauth.
 - `error.name` is localized to the user's language (e.g. `Ressource nicht gefunden`), match on `code` or `statusCode`.
 - `GET /api/v1/organizations/{id}` is not an endpoint (404, code `C2`); organization data is only available as `organizationId`.
 - Responses carry no rate-limit headers.
+- `GET /organizations/{id}/users` takes no query parameters: `limit` or `skip` answer `400` with code `C21` ("Property 'limit' is not allowed"). Without them it returns all users and `filteredTotal`.
