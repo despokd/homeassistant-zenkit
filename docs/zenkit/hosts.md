@@ -40,7 +40,21 @@ On 2026-12-17 each host was polled like the coordinator does, with the integrati
 | `app`, `base`, `todo`, `projects`, `hypernotes`, `forms`, `chat` | 11 | 11/11 | 312 | 107 |
 | `public` | 0 | 0/11 | | |
 
-All seven API hosts return the same data. On `public` the fields of every list answer `HTTP 403` with `code: A5` ("access denied, sign in with the matching account"), so the integration can't poll there.
+All seven API hosts return the same lists and entries. On `public` the fields of every list answer `HTTP 403` with `code: A5` ("access denied, sign in with the matching account"), so the integration can't poll there.
+
+## Organization data per host
+
+Not everything is the same on every host. `GET /users/me/organizations` returns the same organization (id, name, `planId`), but its quota and billing fields depend on the host, compared with `app` on 2026-12-17:
+
+| Host | Differs from `app` |
+| --- | --- |
+| `base`, `projects` | nothing |
+| `todo` | `exceededDays`, `volumeDetails` |
+| `hypernotes`, `forms`, `chat` | `quotasExceeded`, `isOverdue`, `escalationLevel`, `subscription_valid_until`, `exceededDays`, `volumeDetails`; `quotasExceeded`, `isOverdue` and `escalationLevel` are `null` |
+
+So on `hypernotes`, `forms` and `chat` the sensor "Organization quotas exceeded" is unavailable; the account was registered for neither of those apps. Zenkit seems to compute quotas per app, for the app the host belongs to. `app` gives the same values as `base`.
+
+The integration was switched through all seven hosts with Reconfigure: each time the entry loaded, all 11 to-do lists had the same 312 open items, and the log had no Zenkit errors.
 
 ## Hosts and app registration
 

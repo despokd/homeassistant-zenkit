@@ -18,7 +18,7 @@ If Zenkit rejects the API key (e.g. after you deleted or regenerated it in Zenki
 
 ### Zenkit host
 
-Since 2026-12-17 Zenkit's API no longer answers on `zenkit.com`; installs from before then use `https://app.zenkit.com` now. If Zenkit stops serving one host, choose another in Settings > Devices & services > Zenkit > ⋮ > Reconfigure. The API key must work on the new host for the same Zenkit account, the integration then reloads. To move to an on-premises Zenkit, which has its own accounts, add it as a new entry instead. The devices link to the chosen host. Details on the hosts: [docs/zenkit/hosts.md](../zenkit/hosts.md).
+Since 2026-12-17 Zenkit's API no longer answers on `zenkit.com`; installs from before then use `https://app.zenkit.com` now. If Zenkit stops serving one host, choose another in Settings > Devices & services > Zenkit > ⋮ > Reconfigure. The API key must work on the new host for the same Zenkit account, the integration then reloads. To move to an on-premises Zenkit, which has its own accounts, add it as a new entry instead. The devices link to the chosen host. On `hypernotes`, `forms` and `chat` Zenkit leaves out the organization's quota data, so __Organization quotas exceeded__ is unavailable there. Details on the hosts: [docs/zenkit/hosts.md](../zenkit/hosts.md).
 
 ### List types
 
