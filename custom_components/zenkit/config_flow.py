@@ -30,6 +30,7 @@ from homeassistant.helpers.selector import (
 from .api import Zenkit
 from .const import (
     CONF_COMPLETED_DAYS,
+    DEFAULT_COMPLETED_DAYS,
     CONF_LIST_TYPES,
     CONF_SHOPPING_LIST,
     DOMAIN,
@@ -277,25 +278,38 @@ class ZenkitOptionsFlow(OptionsFlowWithReload):
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Show the lists of the account."""
-        if user_input is not None:
-            # The number selector returns a float
-            days = int(user_input.get(CONF_COMPLETED_DAYS) or 0)
-            return self.async_create_entry(
-                data={**user_input, CONF_COMPLETED_DAYS: days}
-            )
-
+        """Show the lists of the account and the host."""
         entry: ZenkitConfigEntry = self.config_entry
+        current_url = entry.data.get(CONF_URL, ZENKIT_URL)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            options = dict(user_input)
+            url = normalize_url(options.pop(CONF_URL, current_url))
+            # The number selector returns a float
+            options[CONF_COMPLETED_DAYS] = int(options.get(CONF_COMPLETED_DAYS) or 0)
+            if url is None:
+                errors[CONF_URL] = "invalid_url"
+            elif url != current_url:
+                await self._async_change_url(entry, url, errors)
+            if not errors:
+                if url != current_url and options == dict(entry.options):
+                    # Only changed options reload the entry
+                    self.hass.config_entries.async_schedule_reload(entry.entry_id)
+                return self.async_create_entry(data=options)
+
         coordinator = getattr(entry, "runtime_data", None)
         lists = coordinator.lists if coordinator is not None else []
         schema = vol.Schema(
             {
+                **_url_field(current_url),
                 **_list_types_field(
                     entry.options.get(CONF_LIST_TYPES, OPTIONAL_LIST_TYPES)
                 ),
                 vol.Optional(
                     CONF_COMPLETED_DAYS,
-                    default=entry.options.get(CONF_COMPLETED_DAYS, 0),
+                    default=entry.options.get(
+                        CONF_COMPLETED_DAYS, DEFAULT_COMPLETED_DAYS
+                    ),
                 ): NumberSelector(
                     NumberSelectorConfig(
                         min=0, max=365, step=1, mode=NumberSelectorMode.BOX
@@ -304,4 +318,21 @@ class ZenkitOptionsFlow(OptionsFlowWithReload):
                 **_shopping_list_field(lists, entry.options.get(CONF_SHOPPING_LIST)),
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        if user_input is not None:
+            schema = self.add_suggested_values_to_schema(schema, user_input)
+        return self.async_show_form(step_id="init", data_schema=schema, errors=errors)
+
+    async def _async_change_url(
+        self, entry: ZenkitConfigEntry, url: str, errors: dict[str, str]
+    ) -> None:
+        """Store a new host, the API key must work there for the same account."""
+        zk = Zenkit(async_get_clientsession(self.hass), entry.data[CONF_TOKEN], url)
+        user = await _async_login(zk, errors)
+        if user is None:
+            return
+        if entry.unique_id is not None and str(user["id"]) != entry.unique_id:
+            errors["base"] = "wrong_account"
+            return
+        self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_URL: url}
+        )
