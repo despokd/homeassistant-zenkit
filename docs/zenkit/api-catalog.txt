@@ -1,0 +1,119 @@
+# Zenkit API docs: 73 routes, 45 types
+POST /api/v1/oauth/clients | Authentication | Register OAuth client | post-api-v1-oauth-clients | params - | body clientName,clientUrl,redirectUri
+GET /api/v1/oauth/authorize | Authentication | User Authorization Endpoint | get-api-v1-oauth-authorize | params - | body -
+POST /api/v1/oauth/token | Authentication | Token Exchange Endpoint | post-api-v1-oauth-token | params - | body -
+GET /api/v1/users/me/accesses | Access | Get user accesses | get-api-v1-users-me-accesses | params - | body -
+GET /api/v1/users/me/matching-accesses/{userAllId} | Access | Get shared accesses | get-api-v1-users-me-matching-accesses-userallid | params userAllId:AllId | body -
+GET /api/v1/users/me/activites{?limit,skip,filter} | Activity | Search user activities | get-api-v1-users-me-activites-limit-skip-filter | params limit?:ID,skip?:number,filter?:ActivityFilter | body -
+GET /api/v1/workspaces/{workspaceAllId}/activities{?limit,skip,filter} | Activity | Search workspace activites | get-api-v1-workspaces-workspaceallid-activities-limit-skip-filter | params workspaceAllId:AllId,limit?:number,skip?:number,filter?:ActivityFilter | body -
+POST /api/v1/users/me/workspaces/{workspaceAllId}/activities | Activity | Create workspace comment | post-api-v1-users-me-workspaces-workspaceallid-activities | params workspaceAllId:AllId | body -
+PUT /api/v1/workspaces/{workspaceAllId}/activities/{activityAllId} | Activity | Update workspace activity | put-api-v1-workspaces-workspaceallid-activities-activityallid | params workspaceAllId:AllId,activityAllId:AllId | body -
+DELETE /api/v1/workspaces/{workspaceAllId}/activities/{activityAllId} | Activity | Remove workspace activity | delete-api-v1-workspaces-workspaceallid-activities-activityallid | params workspaceAllId:AllId,activityAllId:AllId | body -
+GET /api/v1/lists/{listAllId}/activities{?limit,skip,filter} | Activity | Search list activities | get-api-v1-lists-listallid-activities-limit-skip-filter | params listAllId:AllId,limit?:number,skip?:number,filter?:ActivityFilter | body -
+POST /api/v1/lists/{listAllId}/activities/sync | Activity | Get list activities from watermark | post-api-v1-lists-listallid-activities-sync | params listAllId:AllId | body excludeDeprecatedBefore,filter,id,limit,listAllId,updated_at,watermark
+POST /api/v1/users/me/lists/{listAllId}/activities | Activity | Create list comment | post-api-v1-users-me-lists-listallid-activities | params listAllId:AllId | body -
+PUT /api/v1/lists/{listAllId}/activities/{activityAllId} | Activity | Update list activity | put-api-v1-lists-listallid-activities-activityallid | params listAllId:AllId,activityAllId:AllId | body -
+DELETE /api/v1/lists/{listAllId}/activities/{activityAllId} | Activity | Remove list activity | delete-api-v1-lists-listallid-activities-activityallid | params listAllId:AllId,activityAllId:AllId | body -
+GET /api/v1/lists/{listAllId}/entries/{listEntryAllId}/activities{?limit,skip,filter} | Activity | Search list entry activities | get-api-v1-lists-listallid-entries-listentryallid-activities-limit-skip-filter | params listAllId:AllId,listEntryAllId:AllId,limit?:number,skip?:number,filter?:ActivityFilter | body -
+POST /api/v1/users/me/lists/{listAllId}/entries/{listEntryAllId}/activities | Activity | Create list entry comment | post-api-v1-users-me-lists-listallid-entries-listentryallid-activities | params listAllId:AllId,listEntryAllId:AllId | body -
+GET /api/v1/backgrounds | Background | Get backgrounds | get-api-v1-backgrounds | params - | body -
+GET /api/v1/backgrounds/default | Background | Get default backgroud | get-api-v1-backgrounds-default | params - | body -
+GET /api/v1/backgrounds/{backgroundId} | Background | Get background | get-api-v1-backgrounds-backgroundid | params backgroundId:ID | body -
+PUT /api/v1/backgrounds/{backgroundId} | Background | Update background | put-api-v1-backgrounds-backgroundid | params backgroundId:ID | body -
+DELETE /api/v1/backgrounds/{backgroundId} | Background | Remove background | delete-api-v1-backgrounds-backgroundid | params backgroundId:ID | body -
+GET /api/v1/backgrounds/{backgroundId} | Background | Get user background | get-api-v1-backgrounds-backgroundid-1 | params backgroundId:ID,userId:ID | body -
+PUT /api/v1/backgrounds/{backgroundId} | Background | Update workspace background | put-api-v1-backgrounds-backgroundid-1 | params backgroundId:ID,workspaceId:ID | body backgroundId
+PUT /api/v1/backgrounds/{backgroundId} | Background | Update user background | put-api-v1-backgrounds-backgroundid-2 | params backgroundId:ID,userId:ID | body backgroundId
+PUT /api/v1/backgrounds/{backgroundId} | Background | Update list background | put-api-v1-backgrounds-backgroundid-3 | params backgroundId:ID,listId:ID | body backgroundId
+GET /api/v1/users/me/oauth/calendars/{provider}{?scope} | Calendar Synchronization | Connect OAuth calendar provider | get-api-v1-users-me-oauth-calendars-provider-scope | params provider:string | body -
+GET /api/v1/users/me/oauth/calendars/{provider}/callback{?scope,state,code} | Calendar Synchronization | Calendar OAuth connection webhook | get-api-v1-users-me-oauth-calendars-provider-callback-scope-state-code | params provider:string | body -
+GET /api/v1/connections/{provider}/calendars{?refreshToken} | Calendar Synchronization | Get calendar data | get-api-v1-connections-provider-calendars-refreshtoken | params provider:string,refreshToken:string | body -
+POST /api/v1/workspaces/{workspaceAllId}/connections/calendar | Calendar Synchronization | Create synchronized calendar | post-api-v1-workspaces-workspaceallid-connections-calendar | params - | body calendarId,calendarName,fromDate,listPrototype,provider,refreshToken
+POST /api/v1/lists/{listAllId}/connections/calendar | Calendar Synchronization | Create calendar connection | post-api-v1-lists-listallid-connections-calendar | params listAllId:AllId | body calendarId,calendarName,dateElementId,descriptionElementId,fromDate,provider,refreshToken,titleElementId
+DELETE /api/v1/lists/{listAllId}/connections/calendar | Calendar Synchronization | Remove calendar connection | delete-api-v1-lists-listallid-connections-calendar | params listAllId:AllId | body -
+POST /api/v1/lists/{listAllId}/connections/calendar | Calendar Synchronization | Calendar synchronization callback | post-api-v1-lists-listallid-connections-calendar-1 | params listAllId:AllId,listUUID:UUID | body -
+GET /api/v1/elementcategories | Elementcategories | Get element categories | get-api-v1-elementcategories | params - | body -
+POST /api/v1/lists/{listId}/elements | Elements | Add element to list | post-api-v1-lists-listid-elements | params listId:ID | body ElementCategory,elementData,name,uuid
+GET /api/v1/lists/{listAllId}/elements | Elements | Get elements in list | get-api-v1-lists-listallid-elements | params listAllId:AllId | body -
+PUT /api/v1/lists/{listAllId}/elements/{elementAllId}/kanbanSort | Elements | Reorder kanban | put-api-v1-lists-listallid-elements-elementallid-kanbansort | params listAllId:AllId,elementAllId:AllId | body beforeAnchorId,toSortId
+PUT /api/v1/lists/{listId}/elements/{elementId} | Elements | Update element in list | put-api-v1-lists-listid-elements-elementid | params listId:ID,elementId:ID | body elementData,name
+GET /api/v1/lists/{listAllId}/entries/{listEntryAllId} | Entries | Get an entry | get-api-v1-lists-listallid-entries-listentryallid | params listAllId:AllId,listEntryAllId:AllId | body -
+POST /api/v1/lists/{listId}/entries | Entries | Create an entry | post-api-v1-lists-listid-entries | params listId:ID | body checklists,listElementUUID_businessDataKey,sortOrder,uuid
+POST /api/v1/lists/{listId}/entries/delete/filter | Entries | Deprecate entries | post-api-v1-lists-listid-entries-delete-filter | params listId:ID | body filter,listEntryIds,shouldDeleteAll
+DELETE /api/v1/lists/{listAllId}/deprecated-entries/{entryAllId} | Entries | Delete entry | delete-api-v1-lists-listallid-deprecated-entries-entryallid | params listAllId:AllId,entryAllId:AllId | body -
+PUT /api/v1/lists/{listAllId}/entries/{entryAllId}/checklists | Entries | Update check lists | put-api-v1-lists-listallid-entries-entryallid-checklists | params listAllId:AllId,entryAllId:AllId | body checklists
+GET /api/v1/entries/search{?query,limit,preferredListIds,excludeListEntryUUIDs,searchInArchive,includeRelatedLists,includeRelatedWorkspaces,includeRelatedListElements} | Entries | Search entries global | get-api-v1-entries-search-query-limit-preferredlistids-excludelistentryuuids-searchinarchive-includerelatedlists-includerelatedworkspaces-includerelatedlistelements | params query:string,limit:number,preferredListIds:array[ID],excludeListEntryUUIDs:array[UUID],searchInArchive:boolean,includeRelatedLists:boolean,includeRelatedWorkspaces:boolean,includeRelatedListElements:boolean | body -
+POST /api/v1/lists/{listShortId}/entries/filter/list | Entries | Get entries for list view | post-api-v1-lists-listshortid-entries-filter-list | params listShortId:ShortID | body allowDeprecated,exclude,filter,groupByElementId,limit,skip,taskStyle
+POST /api/v1/lists/{listShortId}/entries/filter | Entries | Get entries from filter | post-api-v1-lists-listshortid-entries-filter | params listShortId:ShortID | body allowDeprecated,column,direction,elementId,filter,limit,orderBy,skip
+PUT /api/v1/lists/{listAllId}/entries/{listEntryId}/reorder | Entries | Reorder an entry | put-api-v1-lists-listallid-entries-listentryid-reorder | params listAllId:AllId,listEntryId:ID | body beforeAnchorId
+POST /api/v1/lists/{listAllId}/entries/{listEntryAllId}/restore | Entries | Restore entry | post-api-v1-lists-listallid-entries-listentryallid-restore | params listAllId:AllId,listEntryAllId:AllId | body -
+PUT /api/v1/lists/{listId}/entries/{listEntryId} | Entries | Update entry | put-api-v1-lists-listid-entries-listentryid | params listId:ID,listEntryId:ID | body listElementUUID_businessDataKey,updateAction
+PUT /api/v1/lists/{listId}/entries/{listEntryId}/elements/{elementId} | Entries | Update entry field | put-api-v1-lists-listid-entries-listentryid-elements-elementid | params listId:ID,listEntryId:ID,elementId:ID | body listElementUUID_businessDataKey
+POST /api/v1/lists/{listShortId}/entries/sync | Entries | Synchronize entries using a watermark | post-api-v1-lists-listshortid-entries-sync | params listShortId:ShortID | body excludeDeprecatedBefore,id,limit,updated_at,watermark
+POST /api/v1/lists/{listAllId}/elements/{elementAllId}/files | Files | Upload list file | post-api-v1-lists-listallid-elements-elementallid-files | params listAllId:AllId,elementAllId:AllId | body -
+GET /api/v1/lists/{listShortId} | Lists | Get a list | get-api-v1-lists-listshortid | params listShortId:ShortID | body -
+GET /api/v1/lists/{listAllId}/updated-at | Lists | Get updated_at of resources | get-api-v1-lists-listallid-updated-at | params listAllId:AllId | body -
+GET /api/v1/lists/{listAllId}/users | Lists | Get users for list | get-api-v1-lists-listallid-users | params listAllId:AllId | body -
+GET /api/v1/users/me/lists-without-workspace-access | Lists | Get lists without workspace access | get-api-v1-users-me-lists-without-workspace-access | params - | body -
+POST /api/v1/users/{userAllId}/recently-used/lists/{listAllId} | Lists | Set the most recent list | post-api-v1-users-userallid-recently-used-lists-listallid | params userAllId:AllId,listAllId:AllId | body -
+PUT /api/v1/lists/{listAllId} | Lists | Edit list properties | put-api-v1-lists-listallid | params listAllId:AllId | body -
+DELETE /api/v1/lists/{listAllId} | Lists | Deprecate list | delete-api-v1-lists-listallid | params listAllId:AllId | body -
+GET /api/v1/users/me/new-notifications-in-minimal-format | Notifications | Get all new notifications in minimal format | get-api-v1-users-me-new-notifications-in-minimal-format | params - | body -
+GET /api/v1/users/me/notifications | Notifications | Get all notifications | get-api-v1-users-me-notifications | params limit:number,skip:number,notificationType:NotificationType,updatedOrCreatedSince:DateString,direction:string | body -
+PUT /api/v1/users/me/notifications | Notifications | Put notifications | put-api-v1-users-me-notifications | params - | body isNew,isRead,listEntryId,listId,notificationId,reminderId,update,where,workspaceId
+GET /api/v1/users/me | Users | Get current user | get-api-v1-users-me | params - | body -
+POST /api/v1/users/me/devices | Users | Add device for user | post-api-v1-users-me-devices | params - | body deviceToken,operatingSystem
+DELETE /api/v1/users/me/devices/{operatingSystem}/{deviceToken} | Users | Delete a device | delete-api-v1-users-me-devices-operatingsystem-devicetoken | params operatingSystem:DeviceOperatingSystem,deviceToken:string | body -
+GET /api/v1/workspaces/{workspaceAllId} | Workspaces | Get workspace | get-api-v1-workspaces-workspaceallid | params workspaceAllId:AllId | body -
+GET /api/v1/workspaces/{workspaceId}/users | Workspaces | Get users for workspace | get-api-v1-workspaces-workspaceid-users | params workspaceId:ID | body -
+GET /api/v1/users/me/workspacesWithLists | Workspaces | Get all workspaces and lists | get-api-v1-users-me-workspaceswithlists | params - | body -
+POST /api/v1/workspaces | Workspaces | Create workspace | post-api-v1-workspaces | params - | body -
+PUT /api/v1/workspaces/{workspaceAllId} | Workspaces | Update workspace details | put-api-v1-workspaces-workspaceallid | params workspaceAllId:AllId | body -
+DELETE /api/v1/workspaces/{workspaceAllId} | Workspaces | Deprecate workspace | delete-api-v1-workspaces-workspaceallid | params workspaceAllId:AllId | body -
+POST /api/v1/webhooks | Webhooks | Create webhook | post-api-v1-webhooks | params - | body listEntryId,listId,locale,triggerType,url,workspaceId
+DELETE /api/v1/webhooks/{webhookId} | Webhooks | Delete webhook | delete-api-v1-webhooks-webhookid | params webhookId:ID | body -
+type ID <builtin> -
+type ShortID <builtin> -
+type UUID <builtin> -
+type AllId <builtin> -
+type DateString <builtin> -
+type ErrorCode <enum> "S1","S2","S3","S4","S6","S7","C1","C5","C6","C7","C8","C9","C10","C11","C12","C13","C14","C15","C17","C18","C19","C2","C3","C16","D1","D2","E1","E2","E3","A1","A2","A3","A5","A6","A7","A8","FT1","FP1","FP2","FP3","FORM1","FORM2","FORM3","FORM4","FORM5","FORM6","FORM7","CAMPMON1","CAMPMON2","CAMPMON3","CAMPMON4","CAMPMON5","CAMPMON6","CAMPMON7","CAMPMON8","CAMPMON9","CAMPMON10","CAMPMON11","CAMPMON12","REM1","EMAIL1","EMAIL2","EMAIL3","EMAIL4","EMAIL5","EMAIL6","EMAIL7","EMAIL8","2FA1","2FA2","2FA3","OAUTH1"
+type StrucdError <object> name,code,statusCode,message,description
+type RoleID <enum> "listOwner","listAdmin","listUser","commentOnlyListUser","readOnlyListUser","workspaceOwner","workspaceUser","commentOnlyWorkspaceUser","readOnlyWorkspaceUser","organizationOwner","organizationUser"
+type LoginProvider <enum> "local","facebook","google","github","slack","trello"
+type AccessType <enum> "Organization","Workspace","List","Project"
+type Access <object> id,shortId,uuid,accessType,userId,workspaceId,listId,organizationId,roleId,created_at,updated_at,deprecated_at
+type FilterKeys <enum> "text","numberFrom","numberTo","dateType","dateFrom","dateTo","checked","filterCategories","filterPersons","filterReference","level"
+type ElementCategoryGroup <enum> "Control"
+type ElementCategory <object> id,shortId,uuid,name,displayName,group,placeholderSchema,container,listable,filterable,filterKeys,sortKey,searchable,isStatic,minWidth,width,maxWidth,isWidthFixed,canSet,canAdd,canRemove,canReplace,businessDataDefinition,businessDataDefaults,elementDataDefinition,elementDataDefaults,created_at,updated_at,deprecated_at
+type Element <object> id,shortId,uuid,name,displayName,businessData,elementData,blocked,isPrimary,isAutoCreated,sortOrder,visible,created_at,updated_at,deprecated_at,elementcategory,listId
+type ActivityFilter <enum> 0,1,2,3
+type ActivityType <enum> 0,1,2,3,4,5,6,7,8
+type ActivityCreatedIn <enum> 0,1,2,3
+type ActivityBulkActions <enum> 0,1,2,3
+type ActivityChangedData <object> bulkAction
+type Activity <object> id,shortId,uuid,type,created_in,title,message,isBulk,bulk_rowcount,isShownInList,isShownInListEntry,isSystemMessage,originProvider,originData,changedData,workspaceId,userId,listId,listEntryId,changedDataElementId,created_at,updated_at,deprecated_at,userDisplayName,userFullname,userUsername,userInitials,userIsImagePreferred,userImageLink,workspaceShortId,workspaceUUID,workspaceName,workspaceDescription,workspaceDeprecated_at,listShortId,listUUID,listName,listDescription,listDeprecated_at,listEntryShortId,listEntryUUID,listEntryName,listEntryDescription,listEntryDeprecated_at,elementName,elementData
+type NotificationType <enum> "personAdded","listShare","workspaceShare","subscription","reminder","mention"
+type MinNotification <object> id,shortId,uuid,listId,workspaceId,listEntryId,elementId,activityId
+type Notification <ref> -
+type DeviceOperatingSystem <enum> "Android","iOS"
+type BackgroundRole <enum> 0
+type BackgroundType <enum> 0,1,2,3,4,5,6
+type BackgroundTheme <enum> 0,1,2,3,4,5,6
+type BackgroundStyle <enum> 0,1
+type Background <object> id,shortId,uuid,role,type,targetId,fileId,colorHex,theme,style,description,link,previewFileShortId
+type Checklist <object> uuid,name,items,shouldCheckedItemsBeHidden
+type Entry <object> id,shortId,uuid,listId,created_at,updated_at,deprecated_at,created_by_displayname,updated_by_displayname,deprecated_by_displayname,created_by,updated_by,deprecated_by,displayString,sortOrder,comment_count,checklists
+type UpdateAction <enum> "replace","append","remove"
+type File <object> id,shortId,uuid,fileName,size,mimetype,isImage,s3key,fileUrl,cropParams,width,height,created_at,updated_at,deprecated_at,uploaderId,listId,elementId,cachedQuerys,importError
+type FilterTermModus <enum> "isEmpty","isNotEmpty","contains","notContains","equals","notEquals","startsWith","notStartsWith","endsWith","notEndsWith","inRange","notInRange","greaterOrEqual","lessOrEqual"
+type DateFilterTermModus <enum> 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+type List <object> id,shortId,uuid,name,itemName,isBuilding,isMigrating,sortOrder,description,formulaTSortOrder,listFilePolicy,originProvider,originData,defaultViewModus,created_at,updated_at,deprecated_at,origin_created_at,origin_updated_at,origin_deprecated_at,workspaceId,backgroundId,visibility,iconColor,iconBackgroundColor,imageId,coverImageId,scheduled_for_deletion_at,frozen_at
+type ListPrototype <object> name
+type ListSettings <object> -
+type ListVisibility <enum> 0,1
+type Email <object> id,shortId,uuid,email,isPrimary,created_at,updated_at,deprecated_at,isVerified
+type User <object> id,shortId,uuid,displayname,fullname,initials,username,backgroundId,api_key,imageLink,anonymous,locale,timezone,isSuperAdmin,trello_token,settings,isImagePreferred,emails
+type Workspace <object> id,shortId,uuid,name,description,isDefault,created_at,updated_at,deprecated_at,backgroundId,created_by
+type WebhookTriggerType <enum> 0,1,2,3,4
+type Webhook <object> id,shortId,uuid,triggerType,userId,workspaceId,listId,listEntryId,url,provider,locale

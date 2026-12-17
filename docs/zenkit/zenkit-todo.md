@@ -48,7 +48,7 @@ Labels and assignees, verified against a `taskList` and a `project` (2026-11-05)
 - New options can't be created through the API: `POST /lists/{listAllId}/elements/{elementAllId}/categories` (and variants with numeric ids or `predefinedcategories`) return `404`. Labels have to be added in Zenkit first.
 - `taskList`s have no `tags` element, `project`s have one.
 - Assignees (`assignments`, category 14): `{"<uuid>_persons": [userId, ...]}` with numeric user ids. Zenkit returns `<uuid>_persons_sort` with `id`, `displayname`, `username`, `initials` and the image fields.
-- The members of a list come from `GET /lists/{listAllId}/users` (not in the docs): users with `id`, `displayname`, `fullname`, `username` and `roleId` (e.g. `listOwner`), but no email.
+- The members of a list come from `GET /lists/{listAllId}/users` ("Get users for list" in the docs, without a response): users with `id`, `displayname`, `fullname`, `username` and `roleId` (e.g. `listOwner`), but no email.
 
 Checklists, verified against a `taskList` (2026-11-05):
 
@@ -80,7 +80,7 @@ Every entry has top-level `created_at`, `updated_at` and `deprecated_at` (ISO 86
 
 The body is validated strictly: unknown properties are rejected with `400` (`C21`, `Property '…' is not allowed`). There is no sort option (`orderBy`, `sortBy`, `sort`, `order`, `sortDirection` and `sortElementId` were all rejected, at the top level and inside `filter`, 2026-12-02), entries always come in [entry order](#entry-order).
 
-Observed 2026-10-25 on a list with 1383 entries (14 pages): 42 pages fetched back to back all returned 200 in 0.12–0.25 s, with no rate-limit or `Retry-After` headers. A page occasionally fails with a body that isn't JSON (seen once in HA, not reproducible), so error bodies must not be parsed as JSON. The rate limits themselves are undocumented in a readable form (#6). If Zenkit answers `429` and sends a `Retry-After` header (seconds or an HTTP date), the integration waits that long before its next poll; without the header it polls at the normal interval (#96). Whether Zenkit sends it on a `429` hasn't been observed yet. On 2026-12-06 about 100 filter requests sent back to back (plus the local HA instance polling with the same key) got `429` with error code `D2` ("You exceeded the maximum number of requ…"); a few minutes later requests went through again.
+Observed 2026-10-25 on a list with 1383 entries (14 pages): 42 pages fetched back to back all returned 200 in 0.12–0.25 s, with no rate-limit or `Retry-After` headers. A page occasionally fails with a body that isn't JSON (seen once in HA, not reproducible), so error bodies must not be parsed as JSON. The docs give 200 requests per minute per user and 500 per IP address, see [General rules](api-reference.md#general-rules). If Zenkit answers `429` and sends a `Retry-After` header (seconds or an HTTP date), the integration waits that long before its next poll; without the header it polls at the normal interval (#96). Whether Zenkit sends it on a `429` hasn't been observed yet. On 2026-12-06 about 100 filter requests sent back to back (plus the local HA instance polling with the same key) got `429` with error code `D2` ("You exceeded the maximum number of requ…"); a few minutes later requests went through again.
 
 ### Filtering entries
 
