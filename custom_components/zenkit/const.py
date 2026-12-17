@@ -17,6 +17,8 @@ UPDATE_INTERVAL = 60
 # Seconds between fetches of the account data, it rarely changes
 USER_UPDATE_INTERVAL = 3600
 ENTRIES_LIMIT = 100
+# Entries per entries/sync request, 500 worked, see docs/zenkit/api-overview.md
+SYNC_LIMIT = 500
 # Seconds between fetches of the recently completed entries, also after a write
 COMPLETED_UPDATE_INTERVAL = 300
 # Seconds to wait before retrying a failed page of entries
