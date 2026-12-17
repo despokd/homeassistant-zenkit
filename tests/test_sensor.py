@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from custom_components.zenkit.const import ZENKIT_URL
 from custom_components.zenkit.sensor import SENSORS, ZenkitSensor
 
 USER = {
@@ -57,6 +58,7 @@ def _sensor(
         unread_notifications=unread,
         lists=list(lists),
         last_update_success=True,
+        zk=MagicMock(url=ZENKIT_URL),
     )
     description = next(d for d in SENSORS if d.key == key)
     return ZenkitSensor(coordinator, "entry", description)

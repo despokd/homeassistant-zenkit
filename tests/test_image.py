@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock
 
+from custom_components.zenkit.const import ZENKIT_URL
 from custom_components.zenkit.image import ZenkitProfileImage
 
 USER = {"id": 1, "imageLink": "123", "isImagePreferred": True}
@@ -9,7 +10,9 @@ URL = "https://app.zenkit.com/api/v1/files/123/convert?w=256&h=256"
 
 
 def _image(hass, user=USER):
-    coordinator = MagicMock(user=user, last_update_success=True)
+    coordinator = MagicMock(
+        user=user, last_update_success=True, zk=MagicMock(url=ZENKIT_URL)
+    )
     return ZenkitProfileImage(hass, coordinator, "entry")
 
 

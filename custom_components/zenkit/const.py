@@ -3,7 +3,16 @@
 DOMAIN = "zenkit"
 # The bare zenkit.com host stopped serving the API, see docs/zenkit/hosts.md
 ZENKIT_URL = "https://app.zenkit.com"
-API_URL = f"{ZENKIT_URL}/api/v1"
+# Hosts of Zenkit's cloud that serve the API, the setup also takes any other URL
+ZENKIT_URLS = [
+    ZENKIT_URL,
+    "https://base.zenkit.com",
+    "https://todo.zenkit.com",
+    "https://projects.zenkit.com",
+    "https://hypernotes.zenkit.com",
+    "https://forms.zenkit.com",
+    "https://chat.zenkit.com",
+]
 UPDATE_INTERVAL = 60
 # Seconds between fetches of the account data, it rarely changes
 USER_UPDATE_INTERVAL = 3600

@@ -867,3 +867,22 @@ async def test_create_entry_with_checklist(api):
 async def test_update_checklist_is_not_supported(api):
     with pytest.raises(NotImplementedError):
         await api.zenkit().update_entry("list", "entry-uuid", checklist={})
+
+
+async def test_requests_go_to_configured_host(api):
+    api.get = lambda url: _response({"id": 1, "username": "user"})
+    zk = Zenkit(api.session, "key", "https://zenkit.example.com")
+
+    await zk.login()
+
+    assert api.calls("GET")[-1][0] == (
+        "https://zenkit.example.com/api/v1/auth/currentuser"
+    )
+
+
+def test_user_image_url_of_configured_host():
+    user = {"imageLink": "123", "isImagePreferred": True}
+
+    assert user_image_url(user, 64, "https://zenkit.example.com") == (
+        "https://zenkit.example.com/api/v1/files/123/convert?w=64&h=64"
+    )

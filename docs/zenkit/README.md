@@ -2,6 +2,14 @@
 
 Documents Zenkit API quirks and missing documentation at [Zenkit](https://todo.zenkit.com/docs/api/overview/structure)
 
+## Resources
+
+- [API docs](https://base.zenkit.com/docs/api/overview/structure)
+- [User docs](https://help.zenkit.com/en/support/home)
+- [Zenkit roadmap](https://public.zenkit.com/c/QIO2f7nkc/zenkit-roadmap?v=_ttSxhv0BVa), a public Zenkit list of planned and shipped features. Check it for announced API or host changes
+
+## Contents
+
 - [API hosts](hosts.md)
   - [`zenkit.com/api` is deprecated](hosts.md#zenkitcomapi-is-deprecated)
   - [Subdomains](hosts.md#subdomains)

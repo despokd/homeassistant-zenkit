@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_TOKEN, Platform
+from homeassistant.const import CONF_TOKEN, CONF_URL, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.helpers import (
@@ -17,7 +17,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.typing import ConfigType
 
-from .const import DOMAIN
+from .const import DOMAIN, ZENKIT_URL
 from .api import Zenkit
 from .assist import async_setup_shopping_list
 from .exceptions import CannotConnectException, CannotLoginException
@@ -50,7 +50,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ZenkitConfigEntry) -> No
     """Set up Zenkit from a config entry."""
 
     api_key = entry.data[CONF_TOKEN]
-    zk = Zenkit(async_get_clientsession(hass), api_key)
+    zk = Zenkit(
+        async_get_clientsession(hass), api_key, entry.data.get(CONF_URL, ZENKIT_URL)
+    )
 
     try:
         user = await zk.login()

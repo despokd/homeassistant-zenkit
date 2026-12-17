@@ -23,7 +23,7 @@ from custom_components.zenkit import (
     async_remove_config_entry_device,
     async_unload_entry,
 )
-from custom_components.zenkit.const import DOMAIN
+from custom_components.zenkit.const import DOMAIN, ZENKIT_URL
 from custom_components.zenkit.exceptions import (
     CannotConnectException,
     CannotLoginException,
@@ -64,7 +64,7 @@ async def test_duplicate_account_keeps_no_unique_id(hass):
 
 def _coordinator(hass, entry, lists=()):
     coordinator = ZenkitDataUpdateCoordinator(
-        hass, MagicMock(), {"id": 906842, "username": "u"}, entry
+        hass, MagicMock(url=ZENKIT_URL), {"id": 906842, "username": "u"}, entry
     )
     coordinator.user["organizationId"] = 560986
     coordinator.organization = {"name": "Org"}

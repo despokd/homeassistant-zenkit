@@ -3,9 +3,13 @@
         "step": {
             "user": {
                 "data": {
-                    "token": "API Token"
+                    "token": "API Token",
+                    "url": "URL"
                 },
-                "description": "Get your API token from Account > Integrations > API Tokens section"
+                "description": "Get your API token from Account > Integrations > API Tokens section",
+                "data_description": {
+                    "url": "Zenkit's cloud serves the API on several hosts, app.zenkit.com is the default. Enter another URL for an on-premises Zenkit."
+                }
             },
             "list_types": {
                 "title": "List types",
@@ -23,6 +27,16 @@
                     "token": "API Token"
                 }
             },
+            "reconfigure": {
+                "title": "Change the Zenkit host",
+                "description": "Choose the host {account} connects to. The API token must work there for the same account.",
+                "data": {
+                    "url": "URL"
+                },
+                "data_description": {
+                    "url": "Zenkit's cloud serves the API on several hosts, app.zenkit.com is the default. Enter another URL for an on-premises Zenkit."
+                }
+            },
             "shopping_list": {
                 "title": "Shopping list for Assist",
                 "description": "Assist sends sentences like \"add milk to my shopping list\" to the Shopping List integration, even when it is not set up. Choose a Zenkit list to get these sentences instead. You can change this later in the options.",
@@ -37,12 +51,14 @@
         "error": {
             "cannot_connect": "Can't connect to Zenkit API. Please try again later.",
             "invalid_auth": "Invalid API token. Please check and try again.",
-            "unknown": "Unknown error occurred. Please try again later."
+            "unknown": "Unknown error occurred. Please try again later.",
+            "invalid_url": "Enter a URL that starts with http:// or https://."
         },
         "abort": {
             "already_configured": "Account is already configured",
             "reauth_successful": "Re-authentication was successful",
-            "wrong_account": "The API token belongs to another Zenkit account. Use a token of the account you set up."
+            "wrong_account": "The API token belongs to another Zenkit account. Use a token of the account you set up.",
+            "reconfigure_successful": "Re-configuration was successful"
         }
     },
     "options": {

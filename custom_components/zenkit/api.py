@@ -12,7 +12,7 @@ from typing import Any
 import aiohttp
 
 from .const import (
-    API_URL,
+    ZENKIT_URL,
     REQUEST_TIMEOUT,
     ENTRIES_LIMIT,
     DUE_DATE_FORMAT,
@@ -76,11 +76,11 @@ def _log_error(response: _Response, message: str, *args) -> None:
     )
 
 
-def user_image_url(user: dict, size: int) -> str | None:
+def user_image_url(user: dict, size: int, url: str = ZENKIT_URL) -> str | None:
     """Get the URL of a user's profile image, it needs no API key."""
     if not user.get("isImagePreferred") or not user.get("imageLink"):
         return None
-    return f"{API_URL}/files/{user['imageLink']}/convert?w={size}&h={size}"
+    return f"{url}/api/v1/files/{user['imageLink']}/convert?w={size}&h={size}"
 
 
 def _retry_after_seconds(value: str | None) -> float | None:
@@ -246,10 +246,14 @@ def _folder(workspace: dict, workspaces: list[dict]) -> dict:
 class Zenkit:
     """Class to manage fetching Zenkit data with API key authentication."""
 
-    def __init__(self, session: aiohttp.ClientSession, api_key: str) -> None:
-        """Initialize with HA's shared web session and the API key."""
+    def __init__(
+        self, session: aiohttp.ClientSession, api_key: str, url: str = ZENKIT_URL
+    ) -> None:
+        """Initialize with HA's shared web session, the API key and the host."""
         # https://base.zenkit.com/docs/api/overview/introduction
         self._session = session
+        self.url = url
+        self.api_url = f"{url}/api/v1"
         self.api_key = api_key
         self.headers = {
             "Content-Type": "application/json",
@@ -282,7 +286,7 @@ class Zenkit:
     async def login(self) -> dict:
         """Login to the Zenkit API, returns the current user."""
         # https://base.zenkit.com/docs/api/overview/authentication
-        url = f"{API_URL}/auth/currentuser"
+        url = f"{self.api_url}/auth/currentuser"
         try:
             response = await self._request("GET", url)
         except (aiohttp.ClientError, TimeoutError) as error:
@@ -305,7 +309,7 @@ class Zenkit:
     async def get_organization(self, organization_id: int) -> dict | None:
         """Get an organization of the current user, None if it is not one of them."""
         # Not in the docs, /organizations/{id} is no endpoint
-        url = f"{API_URL}/users/me/organizations"
+        url = f"{self.api_url}/users/me/organizations"
         response = await self._request("GET", url)
         if response.status != 200:
             _log_error(response, "Failed to fetch organizations")
@@ -323,7 +327,7 @@ class Zenkit:
     async def get_organization_members_count(self, organization_id: int) -> int:
         """Get the number of users of an organization."""
         # Not in the docs, also returns the users with their emails
-        url = f"{API_URL}/organizations/{organization_id}/users"
+        url = f"{self.api_url}/organizations/{organization_id}/users"
         response = await self._request("GET", url)
         if response.status != 200:
             _log_error(response, "Failed to fetch organization users")
@@ -334,7 +338,7 @@ class Zenkit:
     async def get_unread_notifications_count(self) -> int:
         """Get the number of new notifications."""
         # https://base.zenkit.com/docs/api/notifications/get-api-v1-users-me-notifications
-        url = f"{API_URL}/users/me/notifications"
+        url = f"{self.api_url}/users/me/notifications"
         response = await self._request("GET", url, params={"limit": 1})
         if response.status != 200:
             _log_error(response, "Failed to fetch notifications")
@@ -345,7 +349,7 @@ class Zenkit:
     async def get_lists(self) -> dict:
         """Get lists."""
         # https://base.zenkit.com/docs/api/workspaces/get-api-v1-users-me-workspaceswithlists
-        url = f"{API_URL}/users/me/workspacesWithLists"
+        url = f"{self.api_url}/users/me/workspacesWithLists"
         try:
             response = await self._request("GET", url)
         except (aiohttp.ClientError, TimeoutError) as error:
@@ -408,7 +412,7 @@ class Zenkit:
     ) -> dict:
         """Get one page of list entries, retrying transient errors."""
         # https://base.zenkit.com/docs/api/entries/post-api-v1-lists-listshortid-entries-filter-list
-        url = f"{API_URL}/lists/{list_short_id}/entries/filter/list"
+        url = f"{self.api_url}/lists/{list_short_id}/entries/filter/list"
         data = {
             "filter": filter,
             "groupByElementId": 0,
@@ -467,7 +471,7 @@ class Zenkit:
     async def get_list_entry(self, list_any_id: str, entry_id: str) -> dict:
         """Get list entry."""
         # https://base.zenkit.com/docs/api/entries/get-api-v1-lists-listallid-entries-listentryallid
-        url = f"{API_URL}/lists/{list_any_id}/entries/{entry_id}"
+        url = f"{self.api_url}/lists/{list_any_id}/entries/{entry_id}"
         response = await self._request("GET", url)
         if response.status != 200:
             _log_error(response, "Failed to fetch entry %s", entry_id)
@@ -487,7 +491,7 @@ class Zenkit:
         `checklist` is `{"name": ..., "items": [text, ...]}`, its items unchecked.
         """
         # https://base.zenkit.com/docs/api/entries/post-api-v1-lists-listid-entries
-        url = f"{API_URL}/lists/{list_short_id}/entries"
+        url = f"{self.api_url}/lists/{list_short_id}/entries"
         data = {
             "uuid": entry_id,
             **await self._write_fields(list_short_id, **kwargs),
@@ -509,7 +513,7 @@ class Zenkit:
         update = await self._write_fields(list_short_id, **kwargs)
 
         # https://base.zenkit.com/docs/api/entries/put-api-v1-lists-listid-entries-listentryid
-        url = f"{API_URL}/lists/{list_short_id}/entries/{entry_id}"
+        url = f"{self.api_url}/lists/{list_short_id}/entries/{entry_id}"
         response = await self._request("PUT", url, json=update)
 
         if response.status != 200:
@@ -525,7 +529,7 @@ class Zenkit:
         `sortOrder`, see docs/zenkit/zenkit-todo.md#entry-order.
         """
         # https://base.zenkit.com/docs/api/entries/put-api-v1-lists-listallid-entries-listentryid-reorder
-        url = f"{API_URL}/lists/{list_short_id}/entries/{entry_id}/reorder"
+        url = f"{self.api_url}/lists/{list_short_id}/entries/{entry_id}/reorder"
         response = await self._request("PUT", url, json={"beforeAnchorId": previous_id})
 
         if response.status != 200:
@@ -544,7 +548,7 @@ class Zenkit:
     async def get_list_users(self, list_any_id: str) -> list[dict]:
         """Get the members of a list, they can be assigned to its entries."""
         # Not in the docs, see docs/zenkit/zenkit-todo.md#writing-entries
-        url = f"{API_URL}/lists/{list_any_id}/users"
+        url = f"{self.api_url}/lists/{list_any_id}/users"
         response = await self._request("GET", url)
         if response.status != 200:
             _log_error(response, "Failed to fetch users of list %s", list_any_id)
@@ -556,7 +560,7 @@ class Zenkit:
     async def get_list_elements(self, list_any_id: str) -> list[dict]:
         """Get the elements (fields) of a list."""
         # https://base.zenkit.com/docs/api/elements/get-api-v1-lists-listallid-elements
-        url = f"{API_URL}/lists/{list_any_id}/elements"
+        url = f"{self.api_url}/lists/{list_any_id}/elements"
         response = await self._request("GET", url)
         if response.status != 200:
             _log_error(response, "Failed to fetch fields of list %s", list_any_id)
@@ -570,7 +574,7 @@ class Zenkit:
 
     async def deprecate_entries(self, list_id: str, entriesIds: list[str]) -> None:
         # https://base.zenkit.com/docs/api/entries/post-api-v1-lists-listid-entries-delete-filter
-        url = f"{API_URL}/lists/{list_id}/entries/delete/filter"
+        url = f"{self.api_url}/lists/{list_id}/entries/delete/filter"
         listEntryIds = []
 
         for id in entriesIds:

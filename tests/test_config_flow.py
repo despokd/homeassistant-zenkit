@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from homeassistant import config_entries
-from homeassistant.const import CONF_TOKEN
+from homeassistant.const import CONF_TOKEN, CONF_URL
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -15,6 +15,7 @@ from custom_components.zenkit.const import (
     CONF_SHOPPING_LIST,
     DOMAIN,
 )
+from custom_components.zenkit.config_flow import normalize_url
 from custom_components.zenkit.exceptions import (
     CannotConnectException,
     CannotLoginException,
@@ -72,7 +73,7 @@ async def test_creates_entry_for_account(hass, login):
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "user"
-    assert result["data"] == {CONF_TOKEN: "key"}
+    assert result["data"] == {CONF_TOKEN: "key", CONF_URL: "https://app.zenkit.com"}
     assert result["options"] == {CONF_LIST_TYPES: ["project", "database"]}
     assert result["result"].unique_id == "906842"
 
@@ -80,7 +81,7 @@ async def test_creates_entry_for_account(hass, login):
 async def test_setup_chooses_list_types(hass, login):
     result = await _submit(hass, **{CONF_LIST_TYPES: ["database"]})
 
-    assert result["data"] == {CONF_TOKEN: "key"}
+    assert result["data"] == {CONF_TOKEN: "key", CONF_URL: "https://app.zenkit.com"}
     assert result["options"] == {CONF_LIST_TYPES: ["database"]}
 
 
@@ -128,7 +129,7 @@ async def test_setup_chooses_shopping_list(hass, get_lists):
     )
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["data"] == {CONF_TOKEN: "key"}
+    assert result["data"] == {CONF_TOKEN: "key", CONF_URL: "https://app.zenkit.com"}
     assert result["options"] == {
         CONF_LIST_TYPES: ["database"],
         CONF_SHOPPING_LIST: "b-uuid",
@@ -290,3 +291,99 @@ async def test_options_show_completed_days(hass):
     # The number selector returns a float
     assert entry.options[CONF_COMPLETED_DAYS] == 7
     assert type(entry.options[CONF_COMPLETED_DAYS]) is int
+
+
+@pytest.mark.parametrize(
+    ("value", "url"),
+    [
+        ("https://base.zenkit.com", "https://base.zenkit.com"),
+        (" https://zenkit.example.com/ ", "https://zenkit.example.com"),
+        ("http://192.168.1.5:8080/api/v1/", "http://192.168.1.5:8080"),
+        ("zenkit.example.com", None),
+        ("ftp://zenkit.example.com", None),
+        ("", None),
+    ],
+)
+def test_normalize_url(value, url):
+    assert normalize_url(value) == url
+
+
+async def test_setup_with_other_host(hass, login):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    with patch("custom_components.zenkit.config_flow.Zenkit") as zenkit:
+        zenkit.return_value.login = AsyncMock(return_value=USER)
+        zenkit.return_value.get_lists = AsyncMock(return_value=[])
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_TOKEN: "key", CONF_URL: "https://zenkit.example.com/api/v1"},
+        )
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+
+    assert zenkit.call_args.args[1:] == ("key", "https://zenkit.example.com")
+    assert result["data"] == {
+        CONF_TOKEN: "key",
+        CONF_URL: "https://zenkit.example.com",
+    }
+
+
+async def test_setup_rejects_invalid_url(hass, login):
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_TOKEN: "key", CONF_URL: "zenkit.example.com"}
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_URL: "invalid_url"}
+    login.assert_not_called()
+
+
+async def _reconfigure(hass, entry, url):
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reconfigure"
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_URL: url}
+    )
+
+
+async def test_reconfigure_changes_host(hass, login):
+    entry = _reauth_entry(hass)
+
+    result = await _reconfigure(hass, entry, "https://todo.zenkit.com/")
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {CONF_TOKEN: "old", CONF_URL: "https://todo.zenkit.com"}
+
+
+async def test_reconfigure_to_other_account_aborts(hass, login):
+    entry = _reauth_entry(hass)
+    login.return_value = {"id": 1, "username": "other"}
+
+    result = await _reconfigure(hass, entry, "https://zenkit.example.com")
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "wrong_account"
+    assert entry.data == {CONF_TOKEN: "old"}
+
+
+@pytest.mark.parametrize(
+    ("url", "errors"),
+    [
+        ("zenkit.example.com", {CONF_URL: "invalid_url"}),
+        ("https://zenkit.example.com", {"base": "cannot_connect"}),
+    ],
+)
+async def test_reconfigure_errors(hass, login, url, errors):
+    entry = _reauth_entry(hass)
+    login.side_effect = CannotConnectException
+
+    result = await _reconfigure(hass, entry, url)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == errors
+    assert entry.data == {CONF_TOKEN: "old"}

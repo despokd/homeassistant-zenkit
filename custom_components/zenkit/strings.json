@@ -3,9 +3,13 @@
     "step": {
       "user": {
         "data": {
-          "token": "[%key:common::config_flow::data::api_token%]"
+          "token": "[%key:common::config_flow::data::api_token%]",
+          "url": "[%key:common::config_flow::data::url%]"
         },
-        "description": "Please enter your API token from your Account > Integrations > API Tokens section in Zenkit"
+        "description": "Please enter your API token from your Account > Integrations > API Tokens section in Zenkit",
+        "data_description": {
+          "url": "Zenkit's cloud serves the API on several hosts, app.zenkit.com is the default. Enter another URL for an on-premises Zenkit."
+        }
       },
       "list_types": {
         "title": "List types",
@@ -23,6 +27,16 @@
           "token": "[%key:common::config_flow::data::api_token%]"
         }
       },
+      "reconfigure": {
+        "title": "Change the Zenkit host",
+        "description": "Choose the host {account} connects to. The API token must work there for the same account.",
+        "data": {
+          "url": "[%key:common::config_flow::data::url%]"
+        },
+        "data_description": {
+          "url": "Zenkit's cloud serves the API on several hosts, app.zenkit.com is the default. Enter another URL for an on-premises Zenkit."
+        }
+      },
       "shopping_list": {
         "title": "Shopping list for Assist",
         "description": "Assist sends sentences like \"add milk to my shopping list\" to the Shopping List integration, even when it is not set up. Choose a Zenkit list to get these sentences instead. You can change this later in the options.",
@@ -37,12 +51,14 @@
     "error": {
       "cannot_connect": "[%key:common::config_flow::error::cannot_connect%]",
       "invalid_auth": "[%key:common::config_flow::error::invalid_auth%]",
-      "unknown": "[%key:common::config_flow::error::unknown%]"
+      "unknown": "[%key:common::config_flow::error::unknown%]",
+      "invalid_url": "Enter a URL that starts with http:// or https://."
     },
     "abort": {
       "already_configured": "[%key:common::config_flow::abort::already_configured_account%]",
       "reauth_successful": "[%key:common::config_flow::abort::reauth_successful%]",
-      "wrong_account": "The API token belongs to another Zenkit account. Use a token of the account you set up."
+      "wrong_account": "The API token belongs to another Zenkit account. Use a token of the account you set up.",
+      "reconfigure_successful": "[%key:common::config_flow::abort::reconfigure_successful%]"
     }
   },
   "options": {

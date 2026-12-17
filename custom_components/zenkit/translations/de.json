@@ -3,9 +3,13 @@
         "step": {
             "user": {
                 "data": {
-                    "token": "API-Token"
+                    "token": "API-Token",
+                    "url": "URL"
                 },
-                "description": "Holen Sie sich Ihren API-Token aus dem Abschnitt Konto > Integrationen > API-Tokens"
+                "description": "Holen Sie sich Ihren API-Token aus dem Abschnitt Konto > Integrationen > API-Tokens",
+                "data_description": {
+                    "url": "Die Zenkit-Cloud bietet die API unter mehreren Hosts an, Standard ist app.zenkit.com. Geben Sie für ein Zenkit vor Ort (On-Premises) eine andere URL ein."
+                }
             },
             "list_types": {
                 "title": "Listentypen",
@@ -23,6 +27,16 @@
                     "token": "API-Token"
                 }
             },
+            "reconfigure": {
+                "title": "Zenkit-Host ändern",
+                "description": "Wählen Sie den Host, mit dem sich {account} verbindet. Der API-Token muss dort für dasselbe Konto gelten.",
+                "data": {
+                    "url": "URL"
+                },
+                "data_description": {
+                    "url": "Die Zenkit-Cloud bietet die API unter mehreren Hosts an, Standard ist app.zenkit.com. Geben Sie für ein Zenkit vor Ort (On-Premises) eine andere URL ein."
+                }
+            },
             "shopping_list": {
                 "title": "Einkaufsliste für Assist",
                 "description": "Assist leitet Sätze wie „füge Milch zur Einkaufsliste hinzu“ an die Integration Einkaufsliste weiter, auch wenn sie nicht eingerichtet ist. Wählen Sie eine Zenkit-Liste, die diese Sätze stattdessen erhält. Sie können das später in den Optionen ändern.",
@@ -37,12 +51,14 @@
         "error": {
             "cannot_connect": "Kann keine Verbindung zur Zenkit-API herstellen. Bitte versuchen Sie es später erneut.",
             "invalid_auth": "Ungültiger API-Token. Bitte überprüfen und erneut versuchen.",
-            "unknown": "Unbekannter Fehler aufgetreten. Bitte versuchen Sie es später erneut."
+            "unknown": "Unbekannter Fehler aufgetreten. Bitte versuchen Sie es später erneut.",
+            "invalid_url": "Geben Sie eine URL ein, die mit http:// oder https:// beginnt."
         },
         "abort": {
             "already_configured": "Konto ist bereits konfiguriert",
             "reauth_successful": "Die erneute Authentifizierung war erfolgreich",
-            "wrong_account": "Der API-Token gehört zu einem anderen Zenkit-Konto. Verwenden Sie einen Token des eingerichteten Kontos."
+            "wrong_account": "Der API-Token gehört zu einem anderen Zenkit-Konto. Verwenden Sie einen Token des eingerichteten Kontos.",
+            "reconfigure_successful": "Die Neukonfiguration war erfolgreich"
         }
     },
     "options": {
