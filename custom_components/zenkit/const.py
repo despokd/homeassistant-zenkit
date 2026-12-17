@@ -1,7 +1,8 @@
 """Constants for the Zenkit integration."""
 
 DOMAIN = "zenkit"
-ZENKIT_URL = "https://zenkit.com"
+# The bare zenkit.com host stopped serving the API, see docs/zenkit/hosts.md
+ZENKIT_URL = "https://app.zenkit.com"
 API_URL = f"{ZENKIT_URL}/api/v1"
 UPDATE_INTERVAL = 60
 # Seconds between fetches of the account data, it rarely changes

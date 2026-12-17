@@ -1,0 +1,34 @@
+# API hosts
+
+Which hosts serve the Zenkit API (`/api/v1`), checked on 2026-12-17. The integration uses `https://app.zenkit.com/api/v1` (`ZENKIT_URL` in `const.py`).
+
+## `zenkit.com/api` is deprecated
+
+Until 2026-12-17 the integration called `https://zenkit.com/api/v1`. Since that day every request there, with or without an API key, answers `HTTP 503` with `{"error":"service unavailable"}`, while the same requests on the app subdomains below keep working. All hosts resolve to the same three AWS addresses, so the backend is the same and the 503 is bound to the bare host name. Treat `zenkit.com/api` as deprecated since 2026-12-17. Zenkit announced nothing about it: no news, no status page (`status.zenkit.com` doesn't exist), and third-party status trackers showed Zenkit as working.
+
+`zenkit.com/login` redirects to `app.zenkit.com/login/`, which is why the integration uses `app`. `www.zenkit.com` redirects to `zenkit.com` and so also fails.
+
+## Subdomains
+
+Candidates come from the certificate transparency logs (crt.sh, the certificate covers `*.zenkit.com`) and common names. Tested with `GET /api/v1/users/me` and `GET /api/v1/auth/currentuser` without a key.
+
+| Host | API | Notes |
+| --- | --- | --- |
+| `app.zenkit.com` | yes | Target of the login redirect, used by the integration |
+| `base.zenkit.com` | yes | Zenkit Base, hosts the [API docs](https://base.zenkit.com/docs/api/overview/structure) |
+| `todo.zenkit.com` | yes | Zenkit To Do, also hosts the API docs |
+| `projects.zenkit.com` | yes | Zenkit Projects |
+| `hypernotes.zenkit.com` | yes | Hypernotes |
+| `zenkit.com` | no | 503, see above |
+| `www.zenkit.com` | no | Redirects to `zenkit.com` |
+| `help`, `blog`, `bpmn`, `logs` | no | Help center, blog, an S3 bucket (`AccessDenied`), no answer |
+
+"Yes" means `users/me` answers `401` (`UNAUTHENTICATED`) without a key, and `auth/currentuser` answers `200` with `null`.
+
+## Hosts and app registration
+
+A Zenkit account is registered for one or more apps, listed in `appInstances` of the [current user](zenkit-account.md#current-user) (`appType` e.g. `todos`, `base`).
+
+On 2026-12-17 the key of an account registered only for `base` and `todos` worked on all five API hosts, including `projects` and `hypernotes`: `GET /users/me` and `GET /users/me/workspacesWithLists` returned the same user and the same 2 workspaces with 11 lists on each host. Requests to the `projects` and `hypernotes` hosts didn't add those apps to `appInstances`. So today the host doesn't depend on the account's apps.
+
+That may change. If Zenkit starts to bind API access to the app subdomains, as it did when it cut off the bare `zenkit.com`, the integration may need the host that matches one of the user's `appInstances`. `app.zenkit.com` belongs to no single app.

@@ -653,7 +653,7 @@ async def test_get_organization_members_count(api):
     [
         (
             {"imageLink": "123", "isImagePreferred": True},
-            "https://zenkit.com/api/v1/files/123/convert?w=64&h=64",
+            "https://app.zenkit.com/api/v1/files/123/convert?w=64&h=64",
         ),
         ({"imageLink": "123", "isImagePreferred": False}, None),
         ({"imageLink": None, "isImagePreferred": True}, None),

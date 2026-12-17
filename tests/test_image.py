@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 from custom_components.zenkit.image import ZenkitProfileImage
 
 USER = {"id": 1, "imageLink": "123", "isImagePreferred": True}
-URL = "https://zenkit.com/api/v1/files/123/convert?w=256&h=256"
+URL = "https://app.zenkit.com/api/v1/files/123/convert?w=256&h=256"
 
 
 def _image(hass, user=USER):
@@ -34,7 +34,7 @@ async def test_changed_image_updates_url_and_time(hass):
 
     image._handle_coordinator_update()
 
-    assert image.image_url.startswith("https://zenkit.com/api/v1/files/456/")
+    assert image.image_url.startswith("https://app.zenkit.com/api/v1/files/456/")
     assert image.image_last_updated >= first_updated
 
 
