@@ -156,8 +156,14 @@
                 "state_attributes": {
                     "emails": {
                         "name": "E-Mail-Adressen"
+                    },
+                    "alternate_emails": {
+                        "name": "Weitere E-Mail-Adressen"
                     }
                 }
+            },
+            "api_host": {
+                "name": "API-Host"
             },
             "apps": {
                 "name": "Apps",

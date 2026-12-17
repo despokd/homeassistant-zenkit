@@ -6,7 +6,7 @@ HA config entry (API key, host URL)
         └─> ZenkitDataUpdateCoordinator (stored in entry.runtime_data, typed ZenkitConfigEntry)
               ├─> account device (service, identifier = <entry_id>_account_<user id>)
               │     ├─> ZenkitRefreshButton
-              │     ├─> ZenkitSensor × 17  (account, see sensor.SENSORS)
+              │     ├─> ZenkitSensor × 18  (account, see sensor.SENSORS)
               │     └─> ZenkitProfileImage
               ├─> organization device (service, <entry_id>_organization_<organization id>, via account)
               │     └─> ZenkitSensor × 4  (organization_*, device_fn)
