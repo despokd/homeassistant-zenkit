@@ -201,8 +201,20 @@ def is_recently_completed(
         return False
     if is_open_entry(entry, elements):
         return False
-    updated_at = _parse_time(entry.get("updated_at"))
+    updated_at = entry_updated_at(entry)
     return updated_at is not None and updated_at >= since
+
+
+def entry_updated_at(entry: dict) -> datetime.datetime | None:
+    """Get when an entry last changed, None if missing or invalid."""
+    value = entry.get("updated_at")
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.UTC)
 
 
 def _done_option(elements: list[dict] | None) -> tuple[dict | None, dict | None]:
@@ -210,17 +222,6 @@ def _done_option(elements: list[dict] | None) -> tuple[dict | None, dict | None]
     stage = stage_element(elements) if elements else None
     done = status_option(stage, True) if stage else None
     return stage, done
-
-
-def _parse_time(value: str | None) -> datetime.datetime | None:
-    """Parse an ISO time of the API, None if missing or invalid."""
-    if not value:
-        return None
-    try:
-        parsed = datetime.datetime.fromisoformat(value)
-    except ValueError:
-        return None
-    return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.UTC)
 
 
 def _role_element(elements: list[dict], role: str) -> dict | None:

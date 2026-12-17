@@ -125,7 +125,7 @@ See [Element roles](zenkit-todo.md#element-roles). Creating options via the elem
 | `POST /lists/{listAllId}/entries/{listEntryAllId}/restore` | Restore a deprecated entry | — |
 | `PUT /lists/{listId}/entries/{listEntryId}` | Update an entry (field values, `updateAction`: `replace`, `append`, `remove`) | **used**: `update_entry` |
 | `PUT /lists/{listId}/entries/{listEntryId}/elements/{elementId}` | Update one field | — |
-| `POST /lists/{listShortId}/entries/sync` | Entries changed after a watermark | `sync_entries`, not called yet (#109) |
+| `POST /lists/{listShortId}/entries/sync` | Entries changed after a watermark | **used**: `sync_entries`, after a write (#109) |
 
 Notes:
 

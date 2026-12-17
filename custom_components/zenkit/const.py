@@ -19,6 +19,9 @@ USER_UPDATE_INTERVAL = 3600
 ENTRIES_LIMIT = 100
 # Entries per entries/sync request, 500 worked, see docs/zenkit/api-overview.md
 SYNC_LIMIT = 500
+# Seconds a list's sync starts before the newest entry of its last fetch, so a
+# change that commits late isn't missed, see docs/technical/data-flow.md
+SYNC_OVERLAP = 10
 # Seconds between fetches of the recently completed entries, also after a write
 COMPLETED_UPDATE_INTERVAL = 300
 # Seconds to wait before retrying a failed page of entries

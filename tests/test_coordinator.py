@@ -2,6 +2,7 @@
 
 import logging
 from datetime import UTC, datetime
+from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, call
 
 import pytest
@@ -16,6 +17,7 @@ from custom_components.zenkit.coordinator import (
     UpdateFailedUnreachable,
     ZenkitDataUpdateCoordinator,
     device_info_dict,
+    sort_order,
 )
 from custom_components.zenkit.exceptions import (
     CannotConnectException,
@@ -673,3 +675,249 @@ async def test_force_refresh_fetches_completed_entries(coordinator, completed):
     await coordinator.async_force_refresh()
 
     assert coordinator.zk.get_completed_entries.await_count == 4
+
+
+STAGE = "stage-uuid"
+TODO_ID, DONE_ID = 1, 2
+# A status with a done option and a Last Updated element, so synced entries
+# are sorted into open and recently completed ones
+SYNC_ELEMENTS = [
+    {
+        "id": 7,
+        "uuid": STAGE,
+        "elementcategory": 6,
+        "resourceRole": "stage",
+        "elementData": {
+            "predefinedCategories": [
+                {"id": TODO_ID, "resourceRole": "todo", "colorHex": "#0089d1"},
+                {"id": DONE_ID, "resourceRole": "done", "colorHex": "#3ba744"},
+            ]
+        },
+    },
+    {"id": 11, "uuid": "updated", "elementcategory": 9},
+]
+
+
+def _synced(uuid, sort, updated_at, status=TODO_ID, **extra):
+    return {
+        "uuid": uuid,
+        "sortOrder": sort,
+        "updated_at": updated_at,
+        f"{STAGE}_categories": [status],
+        **extra,
+    }
+
+
+NEXT = {"id": 42, "updated_at": "2026-12-06T12:00:00.000Z"}
+
+
+@pytest.fixture
+def synced(coordinator, entries, freezer):
+    """List a with two open entries, one completed, and a sync without changes."""
+    freezer.move_to("2026-12-06T12:00:00Z")
+    coordinator.config_entry = MockConfigEntry(
+        domain=DOMAIN, entry_id="entry", options={CONF_COMPLETED_DAYS: 7}
+    )
+    coordinator.zk.elements["a"] = SYNC_ELEMENTS
+    entries["a"] = [
+        _synced("a1", "-2", "2026-12-05T10:00:00.000Z"),
+        _synced("a2", "-1", "2026-12-06T09:00:00.000Z"),
+    ]
+    completed = [_synced("a9", "5", "2026-12-06T11:00:00.000Z", DONE_ID)]
+    coordinator.zk.get_completed_entries.side_effect = lambda short_id, since: (
+        completed if short_id == "a" else []
+    )
+    coordinator.zk.sync_entries = AsyncMock(return_value=([], NEXT))
+    return coordinator
+
+
+async def _poll(coordinator):
+    coordinator.async_set_updated_data(await coordinator._async_update_data())
+    coordinator.zk.get_list_entries.reset_mock()
+    coordinator.zk.get_completed_entries.reset_mock()
+
+
+def _uuids(entries):
+    return [entry["uuid"] for entry in entries]
+
+
+async def test_poll_sets_watermark_before_newest_entry(synced):
+    await _poll(synced)
+
+    # The completed a9 is the newest, less SYNC_OVERLAP
+    assert synced.watermarks == {
+        "a": {"id": 0, "updated_at": "2026-12-06T10:59:50.000Z"}
+    }
+
+
+async def test_watermark_keeps_milliseconds_and_converts_to_utc(synced, entries):
+    entries["a"] = [_synced("a1", "1", "2026-12-06T10:00:00.123+01:00")]
+    synced.zk.get_completed_entries.side_effect = lambda short_id, since: []
+
+    await _poll(synced)
+
+    assert synced.watermarks["a"]["updated_at"] == "2026-12-06T08:59:50.123Z"
+
+
+async def test_no_watermark_without_change_times(coordinator):
+    await _poll(coordinator)
+
+    assert coordinator.watermarks == {}
+
+
+async def test_refresh_list_syncs_only_changes(synced):
+    await _poll(synced)
+    synced.zk.sync_entries.return_value = (
+        [
+            # Newest first: a new entry, a moved one, one completed, one deleted
+            _synced("new", -3.5, "2026-12-06T12:00:03.000Z"),
+            _synced("a2", -2.5, "2026-12-06T12:00:02.000Z"),
+            _synced("a1", "-2", "2026-12-06T12:00:01.000Z", DONE_ID),
+            _synced("a9", "5", "2026-12-06T12:00:00.000Z", DONE_ID, deprecated_at="x"),
+        ],
+        NEXT,
+    )
+
+    await synced.async_refresh_list("a")
+
+    synced.zk.sync_entries.assert_awaited_once_with(
+        "a", {"id": 0, "updated_at": "2026-12-06T10:59:50.000Z"}
+    )
+    synced.zk.get_list_entries.assert_not_awaited()
+    synced.zk.get_completed_entries.assert_not_awaited()
+    # Sorted by sortOrder, strings and numbers alike
+    assert _uuids(synced.data["a"]) == ["new", "a2"]
+    assert synced.data["a"][1]["sortOrder"] == -2.5
+    assert _uuids(synced.completed_entries["a"]) == ["a1"]
+    assert synced.data["b"] == [{"uuid": "b1"}]
+    assert synced.watermarks["a"] == NEXT
+
+
+async def test_refresh_list_keeps_newest_state_of_an_entry(synced):
+    await _poll(synced)
+    synced.zk.sync_entries.return_value = (
+        [
+            _synced("a1", "-2", "2026-12-06T12:00:05.000Z", DONE_ID),
+            _synced("a1", "-2", "2026-12-06T12:00:01.000Z"),
+            # A later batch with an older state, e.g. from the overlap
+            _synced("a1", "-2", "2026-12-06T11:00:00.000Z"),
+        ],
+        NEXT,
+    )
+
+    await synced.async_refresh_list("a")
+
+    assert _uuids(synced.data["a"]) == ["a2"]
+    assert _uuids(synced.completed_entries["a"]) == ["a1", "a9"]
+
+
+async def test_refresh_list_drops_completed_entries_past_the_days(synced, freezer):
+    await _poll(synced)
+    freezer.move_to("2026-12-13T11:30:00Z")
+
+    await synced.async_refresh_list("a")
+
+    assert synced.completed_entries["a"] == []
+    assert _uuids(synced.data["a"]) == ["a1", "a2"]
+
+
+async def test_refresh_list_keeps_one_page_of_completed_entries(synced, monkeypatch):
+    monkeypatch.setattr("custom_components.zenkit.coordinator.ENTRIES_LIMIT", 1)
+    await _poll(synced)
+    synced.zk.sync_entries.return_value = (
+        [_synced("a1", "-2", "2026-12-06T12:00:01.000Z", DONE_ID)],
+        NEXT,
+    )
+
+    await synced.async_refresh_list("a")
+
+    assert _uuids(synced.completed_entries["a"]) == ["a1"]
+
+
+async def test_refresh_list_sync_without_completed_days(synced):
+    await _poll(synced)
+    synced.config_entry = MockConfigEntry(
+        domain=DOMAIN, entry_id="entry", options={CONF_COMPLETED_DAYS: 0}
+    )
+    synced.zk.sync_entries.return_value = (
+        [_synced("a1", "-2", "2026-12-06T12:00:01.000Z", DONE_ID)],
+        NEXT,
+    )
+
+    await synced.async_refresh_list("a")
+
+    assert _uuids(synced.data["a"]) == ["a2"]
+    assert _uuids(synced.completed_entries["a"]) == ["a9"]
+
+
+async def test_refresh_list_fetches_all_when_sync_fails(synced, entries):
+    await _poll(synced)
+    synced.zk.sync_entries.side_effect = UpdateFailedException("sync")
+    entries["a"] = [_synced("a3", "0", "2026-12-06T12:00:00.000Z")]
+
+    await synced.async_refresh_list("a")
+
+    synced.zk.get_list_entries.assert_awaited_once_with("a")
+    assert _uuids(synced.data["a"]) == ["a3"]
+    assert synced.watermarks["a"]["updated_at"] == "2026-12-06T11:59:50.000Z"
+
+
+async def test_refresh_list_fetches_all_without_watermark(coordinator):
+    await _poll(coordinator)
+    coordinator.zk.sync_entries = AsyncMock()
+
+    await coordinator.async_refresh_list("a")
+
+    coordinator.zk.sync_entries.assert_not_awaited()
+    coordinator.zk.get_list_entries.assert_awaited_once_with("a")
+
+
+async def test_refresh_list_fetches_failed_list_whole(synced, entries):
+    await _poll(synced)
+    entries["a"] = UpdateFailedException("down")
+    await synced._async_update_data()
+    synced.async_set_updated_data({"b": [{"uuid": "b1"}]})
+    entries["a"] = [_synced("a3", "0", "2026-12-06T12:00:00.000Z")]
+    synced.zk.get_list_entries.reset_mock()
+
+    await synced.async_refresh_list("a")
+
+    synced.zk.sync_entries.assert_not_awaited()
+    assert _uuids(synced.data["a"]) == ["a3"]
+    assert synced.failed_lists == set()
+
+
+async def test_failed_refresh_list_drops_watermark(synced, entries):
+    await _poll(synced)
+    synced.zk.sync_entries.side_effect = UpdateFailedException("sync")
+    entries["a"] = UpdateFailedException("down")
+
+    await synced.async_refresh_list("a")
+
+    assert "a" not in synced.watermarks
+    assert synced.failed_lists == {"a"}
+
+
+async def test_removed_list_drops_watermark(synced, freezer):
+    await _poll(synced)
+    synced.zk.get_lists.return_value = LISTS[1:]
+    freezer.tick(3600)
+
+    await synced._async_update_data()
+
+    assert synced.watermarks == {}
+
+
+@pytest.mark.parametrize(
+    ("entry", "expected"),
+    [
+        ({"sortOrder": "-7633.0040410005695"}, Decimal("-7633.0040410005695")),
+        ({"sortOrder": -202.000001}, Decimal("-202.000001")),
+        ({"sortOrder": 3}, Decimal(3)),
+        ({}, Decimal("Infinity")),
+        ({"sortOrder": None}, Decimal("Infinity")),
+        ({"sortOrder": "NaN"}, Decimal("Infinity")),
+    ],
+)
+def test_sort_order(entry, expected):
+    assert sort_order(entry) == expected
