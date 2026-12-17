@@ -75,6 +75,7 @@ def _sensor(
         ("initials", "KD"),
         ("email", "user@example.com"),
         ("apps", 2),
+        ("api_host", "https://app.zenkit.com"),
         ("super_admin", "no"),
         ("date_format", "DD.MM.YYYY"),
         ("time_format", "HH:mm"),
@@ -113,7 +114,10 @@ def test_two_factor_disabled():
     assert _sensor("two_factor_authentication", user=user).native_value == "disabled"
 
 
-@pytest.mark.parametrize("key", [d.key for d in SENSORS if d.key != "lists"])
+# The lists and the host are known without a fetch
+@pytest.mark.parametrize(
+    "key", [d.key for d in SENSORS if d.key not in ("lists", "api_host")]
+)
 def test_unavailable_without_value(key):
     sensor = _sensor(key, user=None, unread=None, organization=None, members=None)
 
@@ -132,14 +136,18 @@ def test_email_attributes():
         "emails": [
             {"email": "old@example.com", "primary": False, "verified": False},
             {"email": "user@example.com", "primary": True, "verified": True},
-        ]
+        ],
+        "alternate_emails": ["old@example.com"],
     }
 
 
 def test_email_without_primary_uses_first():
     user = {**USER, "emails": [{"email": "a@example.com"}, {"email": "b@example.com"}]}
 
-    assert _sensor("email", user=user).native_value == "a@example.com"
+    sensor = _sensor("email", user=user)
+
+    assert sensor.native_value == "a@example.com"
+    assert sensor.extra_state_attributes["alternate_emails"] == ["b@example.com"]
 
 
 def test_apps_attributes():
@@ -203,3 +211,10 @@ def test_organization_sensor_on_account_device_without_organization():
     sensor = ZenkitSensor(coordinator, "entry", description)
 
     assert sensor.device_info is coordinator.device_info
+
+
+def test_api_host_of_configured_host():
+    sensor = _sensor("api_host")
+    sensor.coordinator.zk.url = "https://zenkit.example.com"
+
+    assert sensor.native_value == "https://zenkit.example.com"

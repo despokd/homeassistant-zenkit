@@ -108,7 +108,9 @@ def _primary_email(coordinator: ZenkitDataUpdateCoordinator) -> str | None:
 
 
 def _emails(coordinator: ZenkitDataUpdateCoordinator) -> dict[str, Any]:
-    """All email addresses of the account."""
+    """All email addresses of the account, and the ones besides the state."""
+    emails = _user(coordinator).get("emails") or []
+    primary = _primary_email(coordinator)
     return {
         "emails": [
             {
@@ -116,8 +118,11 @@ def _emails(coordinator: ZenkitDataUpdateCoordinator) -> dict[str, Any]:
                 "primary": email.get("isPrimary", False),
                 "verified": email.get("isVerified", False),
             }
-            for email in _user(coordinator).get("emails") or []
-        ]
+            for email in emails
+        ],
+        "alternate_emails": [
+            email["email"] for email in emails if email["email"] != primary
+        ],
     }
 
 
@@ -204,6 +209,13 @@ SENSORS: tuple[ZenkitSensorEntityDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=_primary_email,
         attributes_fn=_emails,
+    ),
+    ZenkitSensorEntityDescription(
+        key="api_host",
+        translation_key="api_host",
+        icon="mdi:api",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda coordinator: coordinator.zk.url,
     ),
     ZenkitSensorEntityDescription(
         key="apps",

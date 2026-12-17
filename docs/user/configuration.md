@@ -18,7 +18,7 @@ If Zenkit rejects the API key (e.g. after you deleted or regenerated it in Zenki
 
 ### Zenkit host
 
-Since 2026-12-17 Zenkit's API no longer answers on `zenkit.com`; installs from before then use `https://app.zenkit.com` now. If Zenkit stops serving one host, choose another in Settings > Devices & services > Zenkit > ⋮ > Reconfigure. The API key must work on the new host for the same Zenkit account, the integration then reloads. To move to an on-premises Zenkit, which has its own accounts, add it as a new entry instead. The devices link to the chosen host. On `hypernotes`, `forms` and `chat` Zenkit leaves out the organization's quota data, so __Organization quotas exceeded__ is unavailable there. Details on the hosts: [docs/zenkit/hosts.md](../zenkit/hosts.md).
+Since 2026-12-17 Zenkit's API no longer answers on `zenkit.com`; installs from before then use `https://app.zenkit.com` now. If Zenkit stops serving one host, choose another in Settings > Devices & services > Zenkit > ⋮ > Reconfigure. The API key must work on the new host for the same Zenkit account, the integration then reloads. To move to an on-premises Zenkit, which has its own accounts, add it as a new entry instead. The devices link to the chosen host, and the sensor __API host__ shows it. On `hypernotes`, `forms` and `chat` Zenkit leaves out the organization's quota data, so __Organization quotas exceeded__ is unavailable there. Details on the hosts: [docs/zenkit/hosts.md](../zenkit/hosts.md).
 
 ### List types
 
@@ -193,7 +193,8 @@ Each Zenkit account can only be added once.
 | `sensor.zenkit_display_name` | Display name, with your profile image as entity picture |
 | `sensor.zenkit_full_name` | Full name |
 | `sensor.zenkit_initials` | Initials |
-| `sensor.zenkit_email` | Primary email address, attribute `emails` lists all with `primary` and `verified` |
+| `sensor.zenkit_email` | Primary email address, attribute `emails` lists all with `primary` and `verified`, attribute `alternate_emails` the other addresses |
+| `sensor.zenkit_api_host` | Zenkit host the integration connects to, e.g. `https://app.zenkit.com`, see [Zenkit host](#zenkit-host) |
 | `sensor.zenkit_apps` | Number of Zenkit apps (e.g. To Do, Base), attribute `apps` lists them |
 | `sensor.zenkit_super_admin` | `yes` or `no` |
 | `sensor.zenkit_two_factor_authentication` | `enabled` or `disabled` |
