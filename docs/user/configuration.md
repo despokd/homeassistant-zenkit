@@ -24,6 +24,8 @@ Since 2026-12-17 Zenkit's API no longer answers on `zenkit.com`; installs from b
 
 Zenkit has to-do lists, projects and databases. Projects and databases are synced only while ticked under __Also sync__; every other list type, to-do lists and types Zenkit may add later, is always synced. Projects and databases have their own fields, so their items may fit less well as to-do items; untick them to leave them out. Saving the options reloads the integration: lists of an unticked type lose their device and entities, ticked ones get them. Installs from before this option sync all types.
 
+Zenkit has announced write-once databases: items in database lists can then only be created, not edited. Once that's live, ticking or changing items of a synced database list in Home Assistant may fail, adding items keeps working.
+
 ### Assist shopping list
 
 Assist sends sentences without a list name, like "add milk to my shopping list" or "füge Milch zur Einkaufsliste hinzu", to Home Assistant's Shopping List integration. This happens even when Shopping List is not set up, and then the sentence fails. To send them to a Zenkit list instead, choose it under __Shopping list for Assist__ when adding the integration, or later in Settings > Devices & services > Zenkit > ⚙ (Configure). Both offer the lists of the synced types.

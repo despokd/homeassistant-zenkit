@@ -18,6 +18,7 @@ Documents Zenkit API quirks and missing documentation at [Zenkit](https://todo.z
   - [Element roles](zenkit-todo.md#element-roles)
   - [Status](zenkit-todo.md#status)
   - [Writing entries](zenkit-todo.md#writing-entries)
+    - [Write-once databases (announced)](zenkit-todo.md#write-once-databases-announced)
   - [Reading entries](zenkit-todo.md#reading-entries)
     - [Date filters](zenkit-todo.md#date-filters)
   - [Entry order](zenkit-todo.md#entry-order)
