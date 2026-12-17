@@ -131,5 +131,6 @@ actions:
 ## Documentation and help
 
 - [User documentation](https://github.com/despokd/homeassistant-zenkit/tree/main/docs/user)
+- [Privacy](https://github.com/despokd/homeassistant-zenkit/blob/main/docs/user/privacy.md)
 - [Full documentation](https://github.com/despokd/homeassistant-zenkit/tree/main/docs)
 - [Report an issue](https://github.com/despokd/homeassistant-zenkit/issues)
