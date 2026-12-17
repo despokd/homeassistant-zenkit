@@ -28,6 +28,11 @@ Documents Zenkit API quirks and missing documentation at [Zenkit](https://todo.z
 - [Lists](lists.md)
   - [Images](lists.md#images)
   - [Background](lists.md#background)
+- [API reference map](api-reference.md): every documented route and type, what the integration uses, feature candidates; [api-catalog.txt](api-catalog.txt) is the snapshot to diff against
+  - [Keeping this up to date](api-reference.md#keeping-this-up-to-date)
+  - [General rules](api-reference.md#general-rules)
+  - [Undocumented endpoints](api-reference.md#undocumented-endpoints)
+  - [Feature candidates](api-reference.md#feature-candidates)
 - [API overview](api-overview.md)
   - [Element categories](api-overview.md#element-categories)
   - [Webhooks](api-overview.md#webhooks)

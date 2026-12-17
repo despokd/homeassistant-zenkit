@@ -2,7 +2,7 @@
 
 What the [Zenkit API](https://base.zenkit.com/docs/api/overview/structure) offers beyond the endpoints the integration uses, checked on 2026-11-05 for [#2](https://github.com/despokd/homeassistant-zenkit/issues/2). For which of these the integration will use, see the decisions in #2.
 
-The API docs render client-side: a plain HTTP fetch returns only an HTML shell, so read them in a browser. Most endpoint pages list only the path and the response codes, without a request body.
+The API docs render client-side: a plain HTTP fetch returns only an HTML shell, so read them in a browser, or list all routes with the script in [API reference map](api-reference.md). Most endpoint pages list only the path and the response codes, without a request body.
 
 Zenkit has no separate calendar, board or timeline resources. Calendar, Kanban and Gantt are views of a list's entries and elements.
 
