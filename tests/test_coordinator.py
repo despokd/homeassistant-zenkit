@@ -3,7 +3,7 @@
 import logging
 from datetime import UTC, datetime
 from decimal import Decimal
-from unittest.mock import AsyncMock, MagicMock, call
+from unittest.mock import ANY, AsyncMock, MagicMock, call
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
@@ -53,6 +53,10 @@ def coordinator(hass, entries):
 
     zk = MagicMock()
     zk.elements = {"a": [], "b": []}
+    # Fetched with every full fetch of a list, unchanged
+    zk.get_list_elements = AsyncMock(
+        side_effect=lambda short_id: zk.elements.setdefault(short_id, [])
+    )
     zk.get_lists = AsyncMock(return_value=LISTS)
     zk.get_list_entries = AsyncMock(side_effect=get_list_entries)
     zk.get_completed_entries = AsyncMock(return_value=[])
@@ -874,9 +878,11 @@ async def test_refresh_list_fetches_all_without_watermark(coordinator):
 
 async def test_refresh_list_fetches_failed_list_whole(synced, entries):
     await _poll(synced)
+    synced.zk.sync_entries.side_effect = UpdateFailedException("sync")
     entries["a"] = UpdateFailedException("down")
-    await synced._async_update_data()
-    synced.async_set_updated_data({"b": [{"uuid": "b1"}]})
+    synced.async_set_updated_data(await synced._async_update_data())
+    assert synced.failed_lists == {"a"}
+    synced.zk.sync_entries.reset_mock(side_effect=True)
     entries["a"] = [_synced("a3", "0", "2026-12-06T12:00:00.000Z")]
     synced.zk.get_list_entries.reset_mock()
 
@@ -923,34 +929,175 @@ def test_sort_order(entry, expected):
     assert sort_order(entry) == expected
 
 
-async def test_poll_keeps_newer_watermark_of_a_sync(synced, entries):
+async def test_poll_keeps_newer_watermark_of_a_sync(synced, entries, freezer):
     await _poll(synced)
     await synced.async_refresh_list("a")
     # The newest entries were deleted, the rest changed before NEXT
     entries["a"] = [_synced("a1", "-2", "2026-12-05T10:00:00.000Z")]
     synced.zk.get_completed_entries.side_effect = lambda short_id, since: []
+    freezer.tick(3600)
 
     await synced._async_update_data()
 
+    synced.zk.get_list_entries.assert_any_await("a")
     assert synced.watermarks["a"] == NEXT
 
 
-async def test_poll_keeps_watermark_of_a_sync_without_change_times(synced, entries):
+async def test_poll_keeps_watermark_of_a_sync_without_change_times(
+    synced, entries, freezer
+):
     await _poll(synced)
     await synced.async_refresh_list("a")
     entries["a"] = []
     synced.zk.get_completed_entries.side_effect = lambda short_id, since: []
+    freezer.tick(3600)
 
     await synced._async_update_data()
 
+    synced.zk.get_list_entries.assert_any_await("a")
     assert synced.watermarks["a"] == NEXT
 
 
-async def test_poll_moves_watermark_past_an_older_sync(synced, entries):
+async def test_poll_moves_watermark_past_an_older_sync(synced, entries, freezer):
     await _poll(synced)
     await synced.async_refresh_list("a")
     entries["a"] = [_synced("a1", "-2", "2026-12-06T13:00:00.000Z")]
+    freezer.tick(3600)
 
     await synced._async_update_data()
 
     assert synced.watermarks["a"]["updated_at"] == "2026-12-06T12:59:50.000Z"
+
+
+async def test_poll_syncs_changes_between_full_fetches(synced):
+    await _poll(synced)
+    synced.zk.get_list_elements.reset_mock()
+    synced.zk.sync_entries.return_value = (
+        [_synced("a1", "-2", "2026-12-06T12:00:01.000Z", DONE_ID)],
+        NEXT,
+    )
+
+    data = await synced._async_update_data()
+
+    # a is synced, b has no change times and is fetched whole
+    synced.zk.sync_entries.assert_awaited_once()
+    synced.zk.get_list_entries.assert_awaited_once_with("b")
+    synced.zk.get_list_elements.assert_not_awaited()
+    synced.zk.get_completed_entries.assert_not_awaited()
+    assert _uuids(data["a"]) == ["a2"]
+    assert _uuids(synced.completed_entries["a"]) == ["a1", "a9"]
+    assert synced.watermarks["a"] == NEXT
+
+
+async def test_poll_fetches_whole_list_and_fields_every_hour(synced, freezer):
+    await _poll(synced)
+    synced.zk.get_list_elements.reset_mock()
+    freezer.tick(3599)
+    await synced._async_update_data()
+    synced.zk.get_list_entries.assert_awaited_once_with("b")
+
+    freezer.tick(1)
+    await synced._async_update_data()
+
+    synced.zk.sync_entries.assert_awaited_once()
+    synced.zk.get_list_entries.assert_any_await("a")
+    synced.zk.get_completed_entries.assert_any_await("a", ANY)
+    assert call("a") in synced.zk.get_list_elements.await_args_list
+
+
+async def test_poll_fetches_whole_list_when_fields_changed(synced):
+    await _poll(synced)
+    # e.g. refetched by a write, with a new status option
+    synced.zk.elements["a"] = [*SYNC_ELEMENTS, {"id": 12, "uuid": "new"}]
+
+    await synced._async_update_data()
+
+    synced.zk.sync_entries.assert_not_awaited()
+    synced.zk.get_list_entries.assert_any_await("a")
+
+    synced.zk.get_list_entries.reset_mock()
+    await synced._async_update_data()
+
+    synced.zk.sync_entries.assert_awaited_once()
+    assert call("a") not in synced.zk.get_list_entries.await_args_list
+
+
+async def test_poll_fetches_whole_list_when_sync_fails(synced, entries):
+    await _poll(synced)
+    synced.zk.sync_entries.side_effect = UpdateFailedException("sync")
+    entries["a"] = [_synced("a3", "0", "2026-12-06T12:00:00.000Z")]
+
+    data = await synced._async_update_data()
+
+    assert _uuids(data["a"]) == ["a3"]
+    assert synced.failed_lists == set()
+
+
+async def test_poll_rate_limited_sync_defers_next_poll(synced):
+    await _poll(synced)
+    synced.zk.sync_entries.side_effect = RateLimitedException("429", 60)
+
+    with pytest.raises(UpdateFailed) as error:
+        await synced._async_update_data()
+
+    assert error.value.retry_after == 60
+    synced.zk.get_list_entries.assert_not_awaited()
+
+
+async def test_poll_rejected_key_on_sync_fails_auth(synced):
+    await _poll(synced)
+    synced.zk.sync_entries.side_effect = CannotLoginException()
+
+    with pytest.raises(ConfigEntryAuthFailed):
+        await synced._async_update_data()
+
+
+@pytest.mark.parametrize(
+    "error", [RateLimitedException("429", 60), CannotLoginException()]
+)
+async def test_refresh_list_fetches_whole_list_when_sync_is_refused(
+    synced, entries, error
+):
+    await _poll(synced)
+    synced.zk.sync_entries.side_effect = error
+    entries["a"] = [_synced("a3", "0", "2026-12-06T12:00:00.000Z")]
+
+    await synced.async_refresh_list("a")
+
+    synced.zk.get_list_entries.assert_awaited_once_with("a")
+    assert _uuids(synced.data["a"]) == ["a3"]
+
+
+async def test_force_refresh_fetches_whole_lists(synced):
+    await _poll(synced)
+
+    await synced.async_force_refresh()
+
+    synced.zk.sync_entries.assert_not_awaited()
+    synced.zk.get_list_entries.assert_any_await("a")
+
+
+async def test_poll_keeps_fields_when_their_fetch_fails(synced, freezer, caplog):
+    await _poll(synced)
+    synced.zk.get_list_elements.side_effect = CannotConnectException("down")
+    freezer.tick(3600)
+
+    await synced._async_update_data()
+
+    assert synced.zk.elements["a"] == SYNC_ELEMENTS
+    # An unreachable Zenkit is logged at info level
+    assert "Failed to fetch fields for list A (a)" in caplog.text
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+async def test_poll_warns_when_fields_fail_otherwise(synced, freezer, caplog):
+    await _poll(synced)
+    synced.zk.get_list_elements.side_effect = UpdateFailedException("500")
+    freezer.tick(3600)
+
+    await synced._async_update_data()
+
+    assert [r.levelno for r in caplog.records if "fields" in r.getMessage()] == [
+        logging.WARNING,
+        logging.WARNING,
+    ]

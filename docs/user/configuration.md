@@ -64,7 +64,7 @@ Example template: `{{ state_attr('todo.groceries', 'folder_path') | join(' / ') 
 
 Completing an item sets the list's done status in Zenkit. Items completed in the last 7 days show in the completed section of the to-do card. Change the number of days with __Show completed items (days)__ in Settings > Devices & services > Zenkit > ⚙ (Configure); `0` hides completed items, and they aren't loaded at all then. Items completed in that many days show in the completed section of the to-do card, most recent first, with the time they were completed. Uncheck one to reopen it; older completed items can be reopened in Zenkit. Saving the option reloads the integration.
 
-- They are fetched every 5 minutes, and right away after a change from Home Assistant or the refresh button. Items completed in Zenkit can take up to 5 minutes to show up.
+- They are updated with the list every 60 seconds, and right away after a change from Home Assistant or the refresh button. On a list with no items at all, items completed in Zenkit can take up to 5 minutes to show up.
 - Zenkit has no completion time, so the time shown is the item's last change in Zenkit. That is the completion for almost all items, but if an item is edited after it was completed (e.g. its checklist), the time moves, and an old item edited again shows up for that many days again.
 - At most 100 completed items per list are shown; on a list with more in that time, some of them are left out.
 - **"Clear checked items" in the to-do card deletes the completed items in Zenkit**, as deleting any item does (Zenkit moves them to its trash). Only the shown ones are deleted.
@@ -163,7 +163,7 @@ Lists whose fields could not be loaded yet get their calendar once they are.
 
 ### Refresh button
 
-Data is polled every 60 seconds. Press the __Refresh Zenkit data__ button (`button.zenkit_refresh`) to update all lists immediately, e.g. after changing list fields in Zenkit. It can also be pressed from automations with the `button.press` action. It also picks up added, removed, renamed and moved lists, which are otherwise checked every hour.
+Data is polled every 60 seconds. Changed list fields in Zenkit (e.g. a renamed status option) are picked up within an hour. Press the __Refresh Zenkit data__ button (`button.zenkit_refresh`) to update all lists and their fields immediately. It can also be pressed from automations with the `button.press` action. It also picks up added, removed, renamed and moved lists, which are otherwise checked every hour.
 
 ### Devices
 

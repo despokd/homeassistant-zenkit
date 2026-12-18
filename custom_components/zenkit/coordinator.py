@@ -27,6 +27,7 @@ from .const import (
     CONF_LIST_TYPES,
     DOMAIN,
     ENTRIES_LIMIT,
+    FULL_FETCH_INTERVAL,
     OPTIONAL_LIST_TYPES,
     SYNC_OVERLAP,
     UPDATE_INTERVAL,
@@ -130,6 +131,11 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         # The entries/sync watermark per list short id, from its last fetch or
         # sync, so a write only syncs the changes of its list
         self.watermarks: dict[str, dict] = {}
+        # When each list was last fetched whole, and the fields its entries were
+        # sorted into open and completed ones by then. Polls between full fetches
+        # only sync the changes
+        self._full_fetched: dict[str, datetime] = {}
+        self._fetched_elements: dict[str, list[dict] | None] = {}
         # The account of the API key and its organization, from login, refreshed
         # every USER_UPDATE_INTERVAL, the first update fetches the organization
         self.user = user
@@ -153,24 +159,31 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         )
         for list in self.lists:
             list_shortId = list["shortId"]
-            if list_shortId not in self.zk.elements:
-                # Entities fall back to heuristics until the fields are known
+            full = self._full_fetch_due(list_shortId)
+            if full or list_shortId not in self.zk.elements:
+                # Entities fall back to heuristics until the fields are known,
+                # refetched with every full fetch so renamed fields show up
                 try:
                     await self.zk.get_list_elements(list_shortId)
-                except Exception:
-                    _LOGGER.warning(
+                except Exception as error:
+                    # Keeps the known fields, an unreachable Zenkit at info level
+                    _LOGGER.log(
+                        logging.INFO if is_unreachable(error) else logging.WARNING,
                         "Failed to fetch fields for list %s (%s)",
                         list["name"],
                         list_shortId,
                     )
             # A failing list only makes its own entity unavailable
             try:
-                lists_entries[list_shortId] = await self._async_get_entries(
-                    list_shortId, list["name"]
-                )
-                if fetch_completed:
-                    await self._async_fetch_completed(list_shortId, list["name"])
-                self._set_watermark(list_shortId, lists_entries[list_shortId])
+                entries = None
+                if not full:
+                    entries = await self._async_sync_entries(list_shortId, list["name"])
+                if entries is None:
+                    entries = await self._async_get_entries(list_shortId, list["name"])
+                    if fetch_completed or (full and self.completed_days > 0):
+                        await self._async_fetch_completed(list_shortId, list["name"])
+                    self._fetched(list_shortId, entries)
+                lists_entries[list_shortId] = entries
             except CannotLoginException as error:
                 # The API key was revoked, Home Assistant starts the reauth flow
                 raise auth_failed() from error
@@ -249,6 +262,8 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
             self.failed_lists.discard(short_id)
             self.completed_entries.pop(short_id, None)
             self.watermarks.pop(short_id, None)
+            self._full_fetched.pop(short_id, None)
+            self._fetched_elements.pop(short_id, None)
         self._lists = lists
         self._lists_updated = dt_util.utcnow()
         _LOGGER.debug("Fetched %s lists", len(lists))
@@ -366,7 +381,13 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         fetches the whole list without a watermark or if the sync fails.
         """
         name = (self.get_list(list_short_id) or {}).get("name", list_short_id)
-        if await self._async_sync_list(list_short_id, name):
+        try:
+            entries = await self._async_sync_entries(list_short_id, name)
+        except (CannotLoginException, RateLimitedException):
+            # Fetched whole below, which marks only this list as failed
+            entries = None
+        if entries is not None:
+            self.async_set_updated_data({**self.data, list_short_id: entries})
             return
         entries = await self._async_fetch_entries(list_short_id, name)
         if entries is not None and self.completed_days > 0:
@@ -387,24 +408,61 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         }
         if entries is not None:
             data[list_short_id] = entries
-            self._set_watermark(list_short_id, entries)
+            self._fetched(list_short_id, entries)
         else:
             self.watermarks.pop(list_short_id, None)
         self.async_set_updated_data(data)
 
-    async def _async_sync_list(self, list_short_id: str, name: str) -> bool:
-        """Apply the entries changed since the list's watermark, False if not done.
+    def _full_fetch_due(self, list_short_id: str) -> bool:
+        """Whether a poll fetches the list whole, its fields included."""
+        fetched = self._full_fetched.get(list_short_id)
+        return fetched is None or dt_util.utcnow() - fetched >= timedelta(
+            seconds=FULL_FETCH_INTERVAL
+        )
 
-        A changed entry replaces the known one; it is kept among the open or the
-        recently completed entries if the filters of those requests would return
-        it, so completed and deleted entries drop out. Both stay sorted by
-        `sortOrder`, see docs/technical/data-flow.md.
+    def _fetched(self, list_short_id: str, entries: list[dict]) -> None:
+        """Note a full fetch of a list, so the next polls sync its changes."""
+        self._full_fetched[list_short_id] = dt_util.utcnow()
+        self._fetched_elements[list_short_id] = self.zk.elements.get(list_short_id)
+        self._set_watermark(list_short_id, entries)
+
+    def _can_sync(self, list_short_id: str) -> bool:
+        """Whether the list's entries can be updated by syncing its changes.
+
+        Needs a watermark and the list's entries from a fetch that succeeded,
+        sorted with the fields known now: if they changed (e.g. a new done
+        option), the unchanged entries may sort differently, so it is fetched
+        whole.
         """
-        watermark = self.watermarks.get(list_short_id)
-        if watermark is None or list_short_id not in (self.data or {}):
-            return False
+        return (
+            list_short_id in self.watermarks
+            and list_short_id in (self.data or {})
+            and list_short_id not in self.failed_lists
+            and list_short_id in self._fetched_elements
+            and self.zk.elements.get(list_short_id)
+            == self._fetched_elements[list_short_id]
+        )
+
+    async def _async_sync_entries(
+        self, list_short_id: str, name: str
+    ) -> list[dict] | None:
+        """Get the list's open entries with the changes since its watermark applied.
+
+        None if the list can't be synced or the sync fails, then it is fetched
+        whole; a rejected key and a rate limit are raised. A changed entry
+        replaces the known one; it is kept among the open or the recently
+        completed entries if the filters of those requests would return it, so
+        completed and deleted entries drop out. Both stay sorted by `sortOrder`,
+        see docs/technical/data-flow.md.
+        """
+        if not self._can_sync(list_short_id):
+            return None
         try:
-            changed, watermark = await self.zk.sync_entries(list_short_id, watermark)
+            changed, watermark = await self.zk.sync_entries(
+                list_short_id, self.watermarks[list_short_id]
+            )
+        except (CannotLoginException, RateLimitedException):
+            raise
         except Exception as error:
             _LOGGER.debug(
                 "Failed to sync entries of list %s (%s), fetching all: %s",
@@ -412,7 +470,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
                 list_short_id,
                 error,
             )
-            return False
+            return None
 
         # The newest state per entry, a batch lists the newest first
         latest: dict[str, dict] = {}
@@ -444,8 +502,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
             name,
             list_short_id,
         )
-        self.async_set_updated_data({**self.data, list_short_id: entries})
-        return True
+        return entries
 
     def _set_watermark(self, list_short_id: str, entries: list[dict]) -> None:
         """Start the list's next sync at its newest entry, less SYNC_OVERLAP.
@@ -479,6 +536,7 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
     async def async_force_refresh(self) -> None:
         """Fetch the lists, their fields and entries and the account now."""
         self.zk.elements.clear()
+        self._full_fetched.clear()
         self._lists_updated = None
         self._account_updated = None
         self._completed_updated = None

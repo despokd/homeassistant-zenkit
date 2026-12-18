@@ -125,7 +125,7 @@ See [Element roles](zenkit-todo.md#element-roles). Creating options via the elem
 | `POST /lists/{listAllId}/entries/{listEntryAllId}/restore` | Restore a deprecated entry | — |
 | `PUT /lists/{listId}/entries/{listEntryId}` | Update an entry (field values, `updateAction`: `replace`, `append`, `remove`) | **used**: `update_entry` |
 | `PUT /lists/{listId}/entries/{listEntryId}/elements/{elementId}` | Update one field | — |
-| `POST /lists/{listShortId}/entries/sync` | Entries changed after a watermark | **used**: `sync_entries`, after a write (#109) |
+| `POST /lists/{listShortId}/entries/sync` | Entries changed after a watermark | **used**: `sync_entries`, on polls and after writes (#109) |
 
 Notes:
 
@@ -222,7 +222,7 @@ Routes that could back a Home Assistant feature, from the tables above. Open fea
 
 | Feature | Routes | Notes |
 | --- | --- | --- |
-| Poll only changed lists (#109) | `GET /lists/{id}/updated-at`, `POST /lists/{id}/entries/sync` | `updated-at` might tell in one request per list whether anything changed; not tried yet. The list's own `updated_at` doesn't change with its entries ([Watermark sync](api-overview.md#watermark-sync)). |
+| Poll only changed lists (#109) | `GET /lists/{id}/updated-at`, `POST /lists/{id}/entries/sync` | Done with `entries/sync`: one request per list and poll, see [Syncing changes](../technical/data-flow.md#syncing-changes). `updated-at` (not tried) might tell whether anything changed, but would not save that request. The list's own `updated_at` doesn't change with its entries ([Watermark sync](api-overview.md#watermark-sync)). |
 | Push updates instead of polling | `POST /webhooks`, `DELETE /webhooks/{id}` | Needs a public HA URL (HA's webhook component with cloud or external URL), and the webhook id must be kept to remove it, since webhooks can't be listed. |
 | Completed-at and history | `POST /lists/{id}/activities/sync` | When each item was completed, per list in one request ([Activities](api-overview.md#activities)). |
 | Comment on an item (action) | `POST /users/me/lists/{id}/entries/{entryId}/activities` | e.g. log from an automation; `comment_count` is already on each entry. |
