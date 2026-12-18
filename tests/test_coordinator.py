@@ -921,3 +921,36 @@ async def test_removed_list_drops_watermark(synced, freezer):
 )
 def test_sort_order(entry, expected):
     assert sort_order(entry) == expected
+
+
+async def test_poll_keeps_newer_watermark_of_a_sync(synced, entries):
+    await _poll(synced)
+    await synced.async_refresh_list("a")
+    # The newest entries were deleted, the rest changed before NEXT
+    entries["a"] = [_synced("a1", "-2", "2026-12-05T10:00:00.000Z")]
+    synced.zk.get_completed_entries.side_effect = lambda short_id, since: []
+
+    await synced._async_update_data()
+
+    assert synced.watermarks["a"] == NEXT
+
+
+async def test_poll_keeps_watermark_of_a_sync_without_change_times(synced, entries):
+    await _poll(synced)
+    await synced.async_refresh_list("a")
+    entries["a"] = []
+    synced.zk.get_completed_entries.side_effect = lambda short_id, since: []
+
+    await synced._async_update_data()
+
+    assert synced.watermarks["a"] == NEXT
+
+
+async def test_poll_moves_watermark_past_an_older_sync(synced, entries):
+    await _poll(synced)
+    await synced.async_refresh_list("a")
+    entries["a"] = [_synced("a1", "-2", "2026-12-06T13:00:00.000Z")]
+
+    await synced._async_update_data()
+
+    assert synced.watermarks["a"]["updated_at"] == "2026-12-06T12:59:50.000Z"

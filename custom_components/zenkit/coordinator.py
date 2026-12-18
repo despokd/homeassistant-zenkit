@@ -451,18 +451,25 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         """Start the list's next sync at its newest entry, less SYNC_OVERLAP.
 
         Every later change has a newer `updated_at`, and syncing an entry again
-        changes nothing. A list without a known change time has no watermark, so
-        a write fetches it whole.
+        changes nothing. A newer watermark from an earlier sync is kept: it was
+        reached before this fetch, so the fetch holds every change up to it, and
+        the newest fetched entry may be older, e.g. after a delete. A list
+        without either has no watermark, so a write fetches it whole.
         """
         times = [
             time
             for entry in (*entries, *self.completed_entries.get(list_short_id, []))
             if (time := entry_updated_at(entry)) is not None
         ]
+        known = self.watermarks.get(list_short_id)
+        known_time = entry_updated_at(known) if known is not None else None
         if not times:
-            self.watermarks.pop(list_short_id, None)
+            if known_time is None:
+                self.watermarks.pop(list_short_id, None)
             return
         start = max(times) - timedelta(seconds=SYNC_OVERLAP)
+        if known_time is not None and known_time > start:
+            return
         self.watermarks[list_short_id] = {
             "id": 0,
             "updated_at": start.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.")
