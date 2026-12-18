@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.3.0](https://github.com/despokd/homeassistant-zenkit/compare/v2.2.0...v2.3.0) (2026-12-18)
+
+
+### Features
+
+* add API host sensor and alternate email addresses ([#116](https://github.com/despokd/homeassistant-zenkit/issues/116)) ([98de736](https://github.com/despokd/homeassistant-zenkit/commit/98de73639ff2a82667b722b06c0604eef99eeb19))
+* show completed items for 7 days by default and change the host in the options ([#120](https://github.com/despokd/homeassistant-zenkit/issues/120)) ([13328ce](https://github.com/despokd/homeassistant-zenkit/commit/13328cea6b33a804102af9588dcffe351270eb07))
+* use Zenkit's current wordmark in the brand logos ([#118](https://github.com/despokd/homeassistant-zenkit/issues/118)) ([0e30396](https://github.com/despokd/homeassistant-zenkit/commit/0e30396885feb120e33f65aa81f371a4fcd91247))
+
+
+### Bug Fixes
+
+* keep the lists when Zenkit answers a rejected key with no workspaces ([#117](https://github.com/despokd/homeassistant-zenkit/issues/117)) ([99a0ba5](https://github.com/despokd/homeassistant-zenkit/commit/99a0ba58adc2100c19a3a0e34861cf3ec2bb0750))
+* use app.zenkit.com as API host and make the host configurable ([#113](https://github.com/despokd/homeassistant-zenkit/issues/113)) ([a1b01d8](https://github.com/despokd/homeassistant-zenkit/commit/a1b01d8bf1c1d67854b961d7c1b432c0888e0673))
+
+
+### Performance Improvements
+
+* sync only the changed entries of each list ([#122](https://github.com/despokd/homeassistant-zenkit/issues/122)) ([0fd7d9f](https://github.com/despokd/homeassistant-zenkit/commit/0fd7d9fb797c15b679233bedd10212c71a9b466f))
+
 ## [2.2.0](https://github.com/despokd/homeassistant-zenkit/compare/v2.1.0...v2.2.0) (2026-12-06)
 
 
