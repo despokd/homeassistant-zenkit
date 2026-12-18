@@ -17,7 +17,16 @@ UPDATE_INTERVAL = 60
 # Seconds between fetches of the account data, it rarely changes
 USER_UPDATE_INTERVAL = 3600
 ENTRIES_LIMIT = 100
-# Seconds between fetches of the recently completed entries, also after a write
+# Entries per entries/sync request, 500 worked, see docs/zenkit/api-overview.md
+SYNC_LIMIT = 500
+# Seconds a list's sync starts before the newest entry of its last fetch, so a
+# change that commits late isn't missed, see docs/technical/data-flow.md
+SYNC_OVERLAP = 10
+# Seconds between full fetches of a list (fields, entries and completed entries)
+# while polls only sync its changes, see docs/technical/data-flow.md
+FULL_FETCH_INTERVAL = 3600
+# Seconds between fetches of the recently completed entries of lists fetched
+# whole on every poll (synced lists get them from the sync), also after a write
 COMPLETED_UPDATE_INTERVAL = 300
 # Seconds to wait before retrying a failed page of entries
 RETRY_DELAYS = (1, 3)

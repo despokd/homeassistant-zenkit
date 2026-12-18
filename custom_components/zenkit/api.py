@@ -12,12 +12,13 @@ from typing import Any
 import aiohttp
 
 from .const import (
-    ZENKIT_URL,
-    REQUEST_TIMEOUT,
-    ENTRIES_LIMIT,
-    DUE_DATE_FORMAT,
     DUE_DATETIME_FORMAT,
+    DUE_DATE_FORMAT,
+    ENTRIES_LIMIT,
+    REQUEST_TIMEOUT,
     RETRY_DELAYS,
+    SYNC_LIMIT,
+    ZENKIT_URL,
 )
 from .elements import (
     assignees_element,
@@ -411,6 +412,35 @@ class Zenkit:
             )
         return entries
 
+    async def sync_entries(
+        self, list_short_id: str, watermark: dict
+    ) -> tuple[list[dict], dict]:
+        """Get the entries changed after a watermark, and the watermark to continue.
+
+        `watermark` is `{"id", "updated_at"}`: the `nextWatermark` of an earlier
+        sync, or `{"id": 0, "updated_at": <ISO time>}` to start at a time. Returns
+        open, completed and deleted (`deprecated_at`) entries alike, with all
+        fields; batches are fetched until one isn't full. Without changes the
+        entries are empty and the watermark is the one given. See
+        docs/zenkit/api-overview.md#watermark-sync.
+        """
+        # https://base.zenkit.com/docs/api/entries/post-api-v1-lists-listshortid-entries-sync
+        url = f"{self.api_url}/lists/{list_short_id}/entries/sync"
+        entries: list[dict] = []
+        while True:
+            batch = await self._post_entries(
+                url,
+                {"watermark": watermark, "limit": SYNC_LIMIT},
+                "Failed to sync entries of list %s" % list_short_id,
+            )
+            changed = batch.get("listEntries") or []
+            entries += changed
+            next_watermark = batch.get("nextWatermark") or watermark
+            # Stop on a watermark that doesn't move too, so paging always ends
+            if len(changed) < SYNC_LIMIT or next_watermark == watermark:
+                return entries, next_watermark
+            watermark = next_watermark
+
     async def _get_list_entries_page(
         self, list_short_id: str, skip: int, filter: dict
     ) -> dict:
@@ -426,6 +456,17 @@ class Zenkit:
             "allowDeprecated": False,
             "taskStyle": False,
         }
+        return await self._post_entries(
+            url,
+            data,
+            "Failed to fetch entries of list %s at %s" % (list_short_id, skip),
+        )
+
+    async def _post_entries(self, url: str, data: dict, message: str) -> dict:
+        """Post a request for entries, retrying transient errors.
+
+        `message` names the request in logs and exceptions.
+        """
         for delay in (*RETRY_DELAYS, None):
             response = None
             unreachable = False
@@ -433,12 +474,7 @@ class Zenkit:
                 response = await self._request("POST", url, json=data)
             except (aiohttp.ClientError, TimeoutError) as error:
                 # Logged by the coordinator if the last attempt fails too
-                _LOGGER.debug(
-                    "Failed to fetch entries of list %s at %s: %s",
-                    list_short_id,
-                    skip,
-                    error,
-                )
+                _LOGGER.debug("%s: %s", message, error)
                 unreachable = True
                 retry = True
             else:
@@ -450,18 +486,12 @@ class Zenkit:
                         return response.json()
                     except ValueError:
                         pass
-                _log_error(
-                    response,
-                    "Failed to fetch entries of list %s at %s",
-                    list_short_id,
-                    skip,
-                )
+                _log_error(response, "%s", message)
                 retry = response.status == 200 or _is_retryable(response)
             if delay is None or not retry:
                 break
             await asyncio.sleep(delay)
 
-        message = "Failed to fetch entries of list %s at %s" % (list_short_id, skip)
         if response is not None and response.status == 429:
             # The coordinator defers the next poll, see docs/zenkit/api-overview.md
             raise RateLimitedException(

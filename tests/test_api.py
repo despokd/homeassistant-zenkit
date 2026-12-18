@@ -908,3 +908,86 @@ async def test_get_lists_empty_account(api):
 
     assert await api.zenkit().get_lists() == []
     assert api.calls("GET")[-1][0].endswith("/auth/currentuser")
+
+
+def _batch(entries, watermark):
+    return _response({"listEntries": entries, "nextWatermark": watermark})
+
+
+WATERMARK = {"id": 0, "updated_at": "2026-12-06T00:00:00.000Z"}
+
+
+async def test_sync_entries_returns_changes_and_watermark(api):
+    changed = [{"id": 2, "uuid": "b"}, {"id": 1, "uuid": "a"}]
+    api.post = [_batch(changed, {"id": 2, "updated_at": "2026-12-06T10:00:00Z"})]
+
+    entries, watermark = await api.zenkit().sync_entries("list", WATERMARK)
+
+    assert entries == changed
+    assert watermark == {"id": 2, "updated_at": "2026-12-06T10:00:00Z"}
+    ((url, body),) = api.calls("POST")
+    assert url.endswith("/lists/list/entries/sync")
+    assert body == {"watermark": WATERMARK, "limit": 500}
+
+
+async def test_sync_entries_without_changes(api):
+    api.post = [_batch([], WATERMARK)]
+
+    assert await api.zenkit().sync_entries("list", WATERMARK) == ([], WATERMARK)
+
+
+async def test_sync_entries_pages_while_full(api):
+    first = {"id": 500, "updated_at": "2026-12-06T10:00:00Z"}
+    last = {"id": 501, "updated_at": "2026-12-06T11:00:00Z"}
+    api.post = [
+        _batch([{"id": i} for i in range(500)], first),
+        _batch([{"id": 500}], last),
+    ]
+
+    entries, watermark = await api.zenkit().sync_entries("list", WATERMARK)
+
+    assert len(entries) == 501
+    assert watermark == last
+    sent = [body["watermark"] for _, body in api.calls("POST")]
+    assert sent == [WATERMARK, first]
+
+
+async def test_sync_entries_stops_on_unmoved_watermark(api):
+    # A full batch that doesn't move the watermark would page forever
+    api.post = [_batch([{"id": i} for i in range(500)], WATERMARK)]
+
+    entries, watermark = await api.zenkit().sync_entries("list", WATERMARK)
+
+    assert (len(entries), watermark) == (500, WATERMARK)
+    assert len(api.calls("POST")) == 1
+
+
+async def test_sync_entries_keeps_watermark_without_next(api):
+    api.post = [_response({"listEntries": None})]
+
+    assert await api.zenkit().sync_entries("list", WATERMARK) == ([], WATERMARK)
+
+
+async def test_sync_entries_retries_then_fails(api, no_sleep, caplog):
+    api.post = [_error_response(502, "<html>Bad Gateway</html>")]
+
+    with pytest.raises(UpdateFailedException, match="sync entries of list list"):
+        await api.zenkit().sync_entries("list", WATERMARK)
+
+    assert len(api.calls("POST")) == 3
+    assert "Failed to sync entries of list list: HTTP 502" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("reply", "error"),
+    [
+        (Reply(status=401, text="{}"), CannotLoginException),
+        (Reply(status=429, text="slow down"), RateLimitedException),
+        (Reply(exc=TimeoutError()), CannotConnectException),
+    ],
+)
+async def test_sync_entries_errors(api, no_sleep, reply, error):
+    api.post = [reply]
+
+    with pytest.raises(error):
+        await api.zenkit().sync_entries("list", WATERMARK)

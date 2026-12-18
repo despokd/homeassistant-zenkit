@@ -120,8 +120,7 @@ def open_entries_filter(elements: list[dict] | None) -> dict:
     docs/zenkit/zenkit-todo.md#filtering-entries. Empty (all entries) while the
     fields are unknown or the list has no status element with a done option.
     """
-    stage = stage_element(elements) if elements else None
-    done = status_option(stage, True) if stage else None
+    stage, done = _done_option(elements)
     if done is None:
         return {}
     return {
@@ -147,8 +146,7 @@ def recently_completed_filter(
     docs/zenkit/zenkit-todo.md#date-filters. None while the fields are unknown or
     the list has no status element with a done option or no Last Updated element.
     """
-    stage = stage_element(elements) if elements else None
-    done = status_option(stage, True) if stage else None
+    stage, done = _done_option(elements)
     updated = updated_at_element(elements) if elements else None
     if done is None or updated is None:
         return None
@@ -172,6 +170,58 @@ def recently_completed_filter(
             ]
         }
     }
+
+
+def is_open_entry(entry: dict, elements: list[dict] | None) -> bool:
+    """Whether the open entries request returns an entry.
+
+    The local counterpart of `open_entries_filter` with `allowDeprecated: False`,
+    for entries from `entries/sync`, which takes no filter: not deleted
+    (deprecated) and without the done option of the status element. Every entry
+    that isn't deleted while that filter is empty.
+    """
+    if entry.get("deprecated_at"):
+        return False
+    stage, done = _done_option(elements)
+    if done is None:
+        return True
+    return done["id"] not in (entry.get(f"{stage['uuid']}_categories") or [])
+
+
+def is_recently_completed(
+    entry: dict, elements: list[dict] | None, since: datetime.datetime
+) -> bool:
+    """Whether the recently completed entries request returns an entry.
+
+    The local counterpart of `recently_completed_filter`: not deleted, with the
+    done option, and changed (`updated_at`) since a time. Never while that filter
+    is None.
+    """
+    if entry.get("deprecated_at") or recently_completed_filter(elements, since) is None:
+        return False
+    if is_open_entry(entry, elements):
+        return False
+    updated_at = entry_updated_at(entry)
+    return updated_at is not None and updated_at >= since
+
+
+def entry_updated_at(entry: dict) -> datetime.datetime | None:
+    """Get when an entry last changed, None if missing or invalid."""
+    value = entry.get("updated_at")
+    if not value or not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=datetime.UTC)
+
+
+def _done_option(elements: list[dict] | None) -> tuple[dict | None, dict | None]:
+    """Get the status element of a list and its done option."""
+    stage = stage_element(elements) if elements else None
+    done = status_option(stage, True) if stage else None
+    return stage, done
 
 
 def _role_element(elements: list[dict], role: str) -> dict | None:

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal, InvalidOperation
 import logging
 from typing import Any
 
@@ -25,11 +26,15 @@ from .const import (
     DEFAULT_COMPLETED_DAYS,
     CONF_LIST_TYPES,
     DOMAIN,
+    ENTRIES_LIMIT,
+    FULL_FETCH_INTERVAL,
     OPTIONAL_LIST_TYPES,
+    SYNC_OVERLAP,
     UPDATE_INTERVAL,
     USER_UPDATE_INTERVAL,
 )
 from .api import Zenkit
+from .elements import entry_updated_at, is_open_entry, is_recently_completed
 from .exceptions import (
     CannotConnectException,
     CannotLoginException,
@@ -59,6 +64,19 @@ def is_synced(zenkit_list: dict, list_types: list[str]) -> bool:
 def is_unreachable(error: BaseException) -> bool:
     """Whether an error means Zenkit could not be reached, not that it refused."""
     return isinstance(error, (CannotConnectException, TimeoutError))
+
+
+def sort_order(entry: dict) -> Decimal:
+    """Get the position of an entry in its list, unknown ones last.
+
+    `sortOrder` comes as a string from `entries/filter/list` and as a number
+    from other requests, see docs/zenkit/zenkit-todo.md#entry-order.
+    """
+    try:
+        value = Decimal(str(entry["sortOrder"]))
+    except (KeyError, InvalidOperation):
+        return Decimal("Infinity")
+    return value if value.is_finite() else Decimal("Infinity")
 
 
 def device_info_dict(info: DeviceInfo) -> dict[str, Any]:
@@ -110,6 +128,14 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         # a write to the list
         self.completed_entries: dict[str, list[dict]] = {}
         self._completed_updated: datetime | None = None
+        # The entries/sync watermark per list short id, from its last fetch or
+        # sync, so a write only syncs the changes of its list
+        self.watermarks: dict[str, dict] = {}
+        # When each list was last fetched whole, and the fields its entries were
+        # sorted into open and completed ones by then. Polls between full fetches
+        # only sync the changes
+        self._full_fetched: dict[str, datetime] = {}
+        self._fetched_elements: dict[str, list[dict] | None] = {}
         # The account of the API key and its organization, from login, refreshed
         # every USER_UPDATE_INTERVAL, the first update fetches the organization
         self.user = user
@@ -133,23 +159,31 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         )
         for list in self.lists:
             list_shortId = list["shortId"]
-            if list_shortId not in self.zk.elements:
-                # Entities fall back to heuristics until the fields are known
+            full = self._full_fetch_due(list_shortId)
+            if full or list_shortId not in self.zk.elements:
+                # Entities fall back to heuristics until the fields are known,
+                # refetched with every full fetch so renamed fields show up
                 try:
                     await self.zk.get_list_elements(list_shortId)
-                except Exception:
-                    _LOGGER.warning(
+                except Exception as error:
+                    # Keeps the known fields, an unreachable Zenkit at info level
+                    _LOGGER.log(
+                        logging.INFO if is_unreachable(error) else logging.WARNING,
                         "Failed to fetch fields for list %s (%s)",
                         list["name"],
                         list_shortId,
                     )
             # A failing list only makes its own entity unavailable
             try:
-                lists_entries[list_shortId] = await self._async_get_entries(
-                    list_shortId, list["name"]
-                )
-                if fetch_completed:
-                    await self._async_fetch_completed(list_shortId, list["name"])
+                entries = None
+                if not full:
+                    entries = await self._async_sync_entries(list_shortId, list["name"])
+                if entries is None:
+                    entries = await self._async_get_entries(list_shortId, list["name"])
+                    if fetch_completed or (full and self.completed_days > 0):
+                        await self._async_fetch_completed(list_shortId, list["name"])
+                    self._fetched(list_shortId, entries)
+                lists_entries[list_shortId] = entries
             except CannotLoginException as error:
                 # The API key was revoked, Home Assistant starts the reauth flow
                 raise auth_failed() from error
@@ -227,6 +261,9 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
             self.zk.elements.pop(short_id, None)
             self.failed_lists.discard(short_id)
             self.completed_entries.pop(short_id, None)
+            self.watermarks.pop(short_id, None)
+            self._full_fetched.pop(short_id, None)
+            self._fetched_elements.pop(short_id, None)
         self._lists = lists
         self._lists_updated = dt_util.utcnow()
         _LOGGER.debug("Fetched %s lists", len(lists))
@@ -338,8 +375,20 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         }
 
     async def async_refresh_list(self, list_short_id: str) -> None:
-        """Fetch the entries of one list, e.g. after a write to it."""
+        """Update the entries of one list after a write to it.
+
+        Syncs only the entries changed since the list's last fetch or sync, and
+        fetches the whole list without a watermark or if the sync fails.
+        """
         name = (self.get_list(list_short_id) or {}).get("name", list_short_id)
+        try:
+            entries = await self._async_sync_entries(list_short_id, name)
+        except (CannotLoginException, RateLimitedException):
+            # Fetched whole below, which marks only this list as failed
+            entries = None
+        if entries is not None:
+            self.async_set_updated_data({**self.data, list_short_id: entries})
+            return
         entries = await self._async_fetch_entries(list_short_id, name)
         if entries is not None and self.completed_days > 0:
             try:
@@ -359,11 +408,135 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
         }
         if entries is not None:
             data[list_short_id] = entries
+            self._fetched(list_short_id, entries)
+        else:
+            self.watermarks.pop(list_short_id, None)
         self.async_set_updated_data(data)
+
+    def _full_fetch_due(self, list_short_id: str) -> bool:
+        """Whether a poll fetches the list whole, its fields included."""
+        fetched = self._full_fetched.get(list_short_id)
+        return fetched is None or dt_util.utcnow() - fetched >= timedelta(
+            seconds=FULL_FETCH_INTERVAL
+        )
+
+    def _fetched(self, list_short_id: str, entries: list[dict]) -> None:
+        """Note a full fetch of a list, so the next polls sync its changes."""
+        self._full_fetched[list_short_id] = dt_util.utcnow()
+        self._fetched_elements[list_short_id] = self.zk.elements.get(list_short_id)
+        self._set_watermark(list_short_id, entries)
+
+    def _can_sync(self, list_short_id: str) -> bool:
+        """Whether the list's entries can be updated by syncing its changes.
+
+        Needs a watermark and the list's entries from a fetch that succeeded,
+        sorted with the fields known now: if they changed (e.g. a new done
+        option), the unchanged entries may sort differently, so it is fetched
+        whole.
+        """
+        return (
+            list_short_id in self.watermarks
+            and list_short_id in (self.data or {})
+            and list_short_id not in self.failed_lists
+            and list_short_id in self._fetched_elements
+            and self.zk.elements.get(list_short_id)
+            == self._fetched_elements[list_short_id]
+        )
+
+    async def _async_sync_entries(
+        self, list_short_id: str, name: str
+    ) -> list[dict] | None:
+        """Get the list's open entries with the changes since its watermark applied.
+
+        None if the list can't be synced or the sync fails, then it is fetched
+        whole; a rejected key and a rate limit are raised. A changed entry
+        replaces the known one; it is kept among the open or the recently
+        completed entries if the filters of those requests would return it, so
+        completed and deleted entries drop out. Both stay sorted by `sortOrder`,
+        see docs/technical/data-flow.md.
+        """
+        if not self._can_sync(list_short_id):
+            return None
+        try:
+            changed, watermark = await self.zk.sync_entries(
+                list_short_id, self.watermarks[list_short_id]
+            )
+        except (CannotLoginException, RateLimitedException):
+            raise
+        except Exception as error:
+            _LOGGER.debug(
+                "Failed to sync entries of list %s (%s), fetching all: %s",
+                name,
+                list_short_id,
+                error,
+            )
+            return None
+
+        # The newest state per entry, a batch lists the newest first
+        latest: dict[str, dict] = {}
+        for entry in changed:
+            uuid = entry.get("uuid")
+            known = latest.get(uuid)
+            if uuid and (known is None or _changed_after(entry, known)):
+                latest[uuid] = entry
+
+        elements = self.zk.elements.get(list_short_id)
+        entries = _merge(
+            self.data[list_short_id],
+            latest,
+            lambda entry: is_open_entry(entry, elements),
+        )
+        if self.completed_days > 0 and list_short_id in self.completed_entries:
+            since = dt_util.utcnow() - timedelta(days=self.completed_days)
+            # One page at most, as fetched by get_completed_entries
+            self.completed_entries[list_short_id] = _merge(
+                self.completed_entries[list_short_id],
+                latest,
+                lambda entry: is_recently_completed(entry, elements, since),
+            )[:ENTRIES_LIMIT]
+        self.watermarks[list_short_id] = watermark
+        self.failed_lists.discard(list_short_id)
+        _LOGGER.debug(
+            "Synced %s changed entries for list %s (%s)",
+            len(latest),
+            name,
+            list_short_id,
+        )
+        return entries
+
+    def _set_watermark(self, list_short_id: str, entries: list[dict]) -> None:
+        """Start the list's next sync at its newest entry, less SYNC_OVERLAP.
+
+        Every later change has a newer `updated_at`, and syncing an entry again
+        changes nothing. A newer watermark from an earlier sync is kept: it was
+        reached before this fetch, so the fetch holds every change up to it, and
+        the newest fetched entry may be older, e.g. after a delete. A list
+        without either has no watermark, so a write fetches it whole.
+        """
+        times = [
+            time
+            for entry in (*entries, *self.completed_entries.get(list_short_id, []))
+            if (time := entry_updated_at(entry)) is not None
+        ]
+        known = self.watermarks.get(list_short_id)
+        known_time = entry_updated_at(known) if known is not None else None
+        if not times:
+            if known_time is None:
+                self.watermarks.pop(list_short_id, None)
+            return
+        start = max(times) - timedelta(seconds=SYNC_OVERLAP)
+        if known_time is not None and known_time > start:
+            return
+        self.watermarks[list_short_id] = {
+            "id": 0,
+            "updated_at": start.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.")
+            + f"{start.microsecond // 1000:03d}Z",
+        }
 
     async def async_force_refresh(self) -> None:
         """Fetch the lists, their fields and entries and the account now."""
         self.zk.elements.clear()
+        self._full_fetched.clear()
         self._lists_updated = None
         self._account_updated = None
         self._completed_updated = None
@@ -434,3 +607,19 @@ class ZenkitDataUpdateCoordinator(DataUpdateCoordinator[dict]):
             )
             return
         self.completed_entries[list_short_id] = entries
+
+
+def _changed_after(entry: dict, other: dict) -> bool:
+    """Whether an entry is the same or a newer state than another of it."""
+    time, other_time = entry_updated_at(entry), entry_updated_at(other)
+    return other_time is None or (time is not None and time >= other_time)
+
+
+def _merge(entries: list[dict], changed: dict[str, dict], keep) -> list[dict]:
+    """Replace entries by their changed state, keep those `keep` accepts, sorted.
+
+    `keep` also applies to the unchanged entries, e.g. completed ones age out.
+    """
+    merged = [entry for entry in entries if entry.get("uuid") not in changed]
+    merged += changed.values()
+    return sorted(filter(keep, merged), key=sort_order)

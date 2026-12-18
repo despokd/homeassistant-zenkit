@@ -83,6 +83,8 @@ Which changes show up, tried on a throwaway list on 2026-12-06 (the entry comes 
 | Rename a field (`PUT /lists/{id}/elements/{elementId}`, `{"name"}`) | no | type `2` with `changedDataElementId`, no entry, `changedData.name` |
 | Rename a categories option (same endpoint, `{"elementData"}` without `resourceRole` in the options) | yes, every live entry with that option, all with the same `updated_at` | type `50`, `categoryNameFrom` / `categoryNameTo` |
 
+`Zenkit.sync_entries` sends `limit: 500` (`SYNC_LIMIT`) and fetches batches until one isn't full or the watermark stops moving. The sync takes no filter, so `is_open_entry` and `is_recently_completed` in `elements.py` sort its entries the way `open_entries_filter` and `recently_completed_filter` would (see [Syncing changes](../technical/data-flow.md#syncing-changes), #109).
+
 No endpoint deletes an entry permanently (`permanent`, `hardDelete`, `entries/purge/filter` and others don't exist), so deleted entries stay visible to the sync as deprecated. The list's own `updated_at` (`GET /lists/{shortId}`, `workspacesWithLists`) changed for none of the above. A change by another user couldn't be tried with one account.
 
 `activities/sync` with a watermark at "now minus N days" gives the status changes of a whole list since then (`type: 2`, `changedData.categories.valueToIsDone: true`, see [Activities](#activities)) without a request per entry.
