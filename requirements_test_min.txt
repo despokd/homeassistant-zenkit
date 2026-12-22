@@ -3,8 +3,8 @@
 # hacs.json; how to bump: docs/technical/ci.md.
 # Pins homeassistant==2026.11.0
 pytest-homeassistant==2026.11.0
-# Requirements of the conversation integration in that release, for the Assist
-# sentences
-gazetteer-matcher==1.1.0
-hassil==3.12.1
-home-assistant-intents==2026.10.27
+# Requirements of the conversation integration, for the Assist sentences.
+# scripts/install_test_requirements.sh pins them to that release's versions.
+gazetteer-matcher
+hassil
+home-assistant-intents

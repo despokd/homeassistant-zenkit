@@ -57,7 +57,9 @@ jobs:
           cache: pip
           cache-dependency-path: ${{ matrix.requirements }}
       - name: Install test requirements
-        run: pip install -r ${{ matrix.requirements }}
+        # Constrained to the dependency versions of the resolved Home Assistant
+        # release, so a new release of an indirect dependency can't break tests
+        run: scripts/install_test_requirements.sh python ${{ matrix.requirements }}
       - name: Check minimum version matches hacs.json
         if: matrix.variant == 'min'
         run: |
