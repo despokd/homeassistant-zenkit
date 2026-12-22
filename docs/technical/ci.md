@@ -16,14 +16,20 @@ Branch protection uses the job names as required status checks; renaming a job (
 
 `hacs.json` declares the oldest supported Home Assistant release. `Tests (min)` runs against it, with the requirements pinned in `requirements_test_min.txt`, and fails if the installed `homeassistant` differs from `hacs.json`. `Tests (latest)` runs against whatever `pytest-homeassistant` resolves to. It's published by Home Assistant core with each release and pins that exact `homeassistant` version, so it usually tracks the newest release.
 
+## Dependency constraints
+
+Both test jobs install their requirements with `scripts/install_test_requirements.sh`. It resolves which `homeassistant` version the requirements file pulls in, then installs with that release's [`homeassistant/package_constraints.txt`](https://github.com/home-assistant/core/blob/dev/homeassistant/package_constraints.txt) as pip constraints. That pins every indirect dependency to the version the release ships with, as a real Home Assistant installation does. Without it pip takes the newest version allowed by the packages' own, much looser requirements: in December 2026 `habluetooth` 10 removed a function the `pytest-homeassistant` fixtures patch, and every test failed at setup. The same constraints pin the conversation integration's requirements, so the requirements files list them without versions.
+
+Use the script for local venvs too: `scripts/install_test_requirements.sh .venv/bin/python requirements_test.txt`. It runs `python -m pip`, so a `uv` venv needs `uv venv --seed`.
+
 To raise the minimum:
 
 1. Set `homeassistant` in `hacs.json`.
 2. In `requirements_test_min.txt`, pin `pytest-homeassistant` to the same version (its versions are Home Assistant's, and each pins `homeassistant` to its own version).
-3. Pin the conversation integration's requirements to the versions of that release (`requirements` in `homeassistant/components/conversation/manifest.json`), adding any that are new.
+3. Add any requirement the conversation integration gained in that release (`requirements` in `homeassistant/components/conversation/manifest.json`) to both requirements files, without a version; the constraints pin it.
 4. Update the version in `docs/user/installation.md` and anywhere else `README.md` and `docs/` mention it.
 
-Run the tests locally against the minimum in a separate venv: `uv venv -p 3.14 .venv-min && uv pip install -p .venv-min -r requirements_test_min.txt`, then `.venv-min/bin/python -m pytest`.
+Run the tests locally against the minimum in a separate venv: `python3.14 -m venv .venv-min && scripts/install_test_requirements.sh .venv-min/bin/python requirements_test_min.txt`, then `.venv-min/bin/python -m pytest`.
 
 hassfest and HACS validation use the `master`/`main` branch of their actions on purpose, so they check against the current rules. All other actions are pinned to a major version.
 
@@ -36,7 +42,7 @@ hassfest and HACS validation use the `master`/`main` branch of their actions on 
 - GitHub Actions versions, grouped into one PR, titled `ci: …`
 - pinned versions in `requirements_test.txt` (currently `black`), titled `chore(deps): …`
 
-Both prefixes don't trigger a release. Unpinned test requirements are not updated by Dependabot; CI always installs their latest version. The pins in `requirements_test_min.txt` are ignored, since they follow the minimum version in `hacs.json` and are bumped by hand.
+Both prefixes don't trigger a release. Unpinned test requirements are not updated by Dependabot; CI installs the version the resolved Home Assistant release pins (see [Dependency constraints](#dependency-constraints)), or the latest where it pins none. The `pytest-homeassistant` pin in `requirements_test_min.txt` is ignored, since it follows the minimum version in `hacs.json` and is bumped by hand.
 
 ## Test package
 
